@@ -8,6 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HomePanel, type HomePanelState } from '../components/home/home-panel';
 import { Brand } from '../components/home/home-primitives';
 import { BottomNavigation, Sidebar } from '../components/home/navigation';
+import { BackendStatus } from '../components/profile/backend-status';
 import { ProfileContent, ProfileHeader, type ProfileDetail } from '../components/profile/profile-content';
 import { AppIcon } from '../components/ui/app-icon';
 import type { NavigationId, Service } from '../constants/home';
@@ -52,6 +53,7 @@ export default function ProfileScreen() {
       <View style={s.overlay}><Pressable accessibilityRole="button" accessibilityLabel="Đóng thông tin" onPress={() => setDetail(null)} style={StyleSheet.absoluteFill} /><View accessibilityViewIsModal style={s.sheet}>
         <View style={s.sheetTop}><Brand small /><Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={() => setDetail(null)} style={s.close}><AppIcon name="close" size={23} /></Pressable></View>
         <Text accessibilityRole="header" style={s.detailTitle}>{detail?.title}</Text><Text style={s.detailDescription}>{detail?.description}</Text>
+        {detail?.id === 'about' && <BackendStatus />}
         <Pressable accessibilityRole="button" onPress={() => setDetail(null)} style={s.done}><Text style={s.doneText}>Đã hiểu</Text></Pressable>
       </View></View>
     </Modal>
