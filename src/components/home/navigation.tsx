@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, type PressableStateCallbackType, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { navigation, type NavigationId } from '../../constants/home';
 import { colors, fonts } from '../../constants/theme';
@@ -14,7 +14,7 @@ export function Sidebar({ width, active, onNavigate }: { width: number; active: 
   return <View style={[s.sidebar, { width }]}>
     <View style={s.brand}><Brand /></View>
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.sidebarScroll}>
-      <View style={s.links}>{sidebarNavigation.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title} accessibilityState={{ selected: active === item.id }} onPress={() => onNavigate(item.id)} style={({ pressed, hovered }) => [s.link, active === item.id && s.linkActive, hovered && s.linkHover, pressed && s.pressed]}>
+      <View style={s.links}>{sidebarNavigation.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title} accessibilityState={{ selected: active === item.id }} onPress={() => onNavigate(item.id)} style={({ pressed, hovered }: PressableStateCallbackType & { hovered?: boolean }) => [s.link, active === item.id && s.linkActive, hovered && s.linkHover, pressed && s.pressed]}>
         <AppIcon name={item.icon} color={active === item.id ? colors.primary : colors.ink} filled={item.id === 'home' && active === item.id} size={23} />
         <Text style={[s.linkText, active === item.id && s.activeText]}>{item.title}</Text>
       </Pressable>)}</View>
