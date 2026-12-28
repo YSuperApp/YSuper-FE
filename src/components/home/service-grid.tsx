@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, type PressableStateCallbackType, StyleSheet, Text, View } from 'react-native';
 
 import { type Service } from '../../constants/home';
 import { colors, fonts } from '../../constants/theme';
@@ -7,7 +7,7 @@ import { AppIcon } from '../ui/app-icon';
 
 export function ServiceGrid({ items, compact, onSelect }: { items: Service[]; compact: boolean; onSelect: (service: Service) => void }) {
   return <View style={[s.grid, compact && s.compactGrid]}>
-    {items.map(service => <Pressable key={service.id} accessibilityRole="button" accessibilityLabel={service.title} onPress={() => onSelect(service)} style={({ pressed, hovered }) => [s.tile, { width: compact ? '25%' : '12.5%' }, pressed && s.pressed, hovered && s.hover]}>
+    {items.map(service => <Pressable key={service.id} accessibilityRole="button" accessibilityLabel={service.title} onPress={() => onSelect(service)} style={({ pressed, hovered }: PressableStateCallbackType & { hovered?: boolean }) => [s.tile, { width: compact ? '25%' : '12.5%' }, pressed && s.pressed, hovered && s.hover]}>
       <LinearGradient colors={service.gradient} start={{ x: .25, y: 0 }} end={{ x: .8, y: 1 }} style={[s.icon, compact && s.compactIcon, service.id === 'more' && s.moreIcon]}>
         <View style={s.shine} />
         <AppIcon name={service.icon} size={compact ? 28 : 33} strokeWidth={service.id === 'grid' ? 1.7 : 2} color={service.id === 'more' ? '#7884C1' : '#FFFFFF'} filled={service.id === 'more'} />

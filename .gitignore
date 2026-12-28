@@ -44,15 +44,7 @@ yarn-error.*
 /ios
 /android
 
-# Local documentation, tests and agent configuration
-docs/
-test/
-tests/
-__tests__/
-*.test.*
-*.spec.*
-*.md
-*.mdx
+# Local tooling and agent configuration
 coverage/
 .claude/
 .codex/

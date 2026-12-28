@@ -6,7 +6,7 @@ import { colors, fonts } from '../../constants/theme';
 import { Avatar } from '../home/home-primitives';
 import { AppIcon } from '../ui/app-icon';
 
-export type ProfileDetail = { title: string; description: string };
+export type ProfileDetail = { id?: string; title: string; description: string };
 type Props = { desktop: boolean; onDetail: (detail: ProfileDetail) => void };
 
 export function ProfileHeader({ desktop, onDetail }: Props) {

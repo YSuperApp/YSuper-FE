@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, type PressableStateCallbackType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
 import { type Promotion } from '../../constants/home';
@@ -12,7 +12,7 @@ function Skyline() {
 
 export function PromotionCard({ promotion, compact = false, width, onPress }: { promotion: Promotion; compact?: boolean; width?: number; onPress: () => void }) {
   const ride = promotion.art === 'car';
-  return <Pressable accessibilityRole="button" accessibilityLabel={promotion.title} onPress={onPress} style={({ pressed, hovered }) => [s.card, compact && s.compactCard, width ? { width } : s.flex, pressed && { opacity: .88 }, hovered && { transform: [{ translateY: -2 }] }]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={promotion.title} onPress={onPress} style={({ pressed, hovered }: PressableStateCallbackType & { hovered?: boolean }) => [s.card, compact && s.compactCard, width ? { width } : s.flex, pressed && { opacity: .88 }, hovered && { transform: [{ translateY: -2 }] }]}>
     <LinearGradient colors={promotion.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: .8 }} style={StyleSheet.absoluteFill} />
     {ride && <Skyline />}
     <View pointerEvents="none" style={[s.sweep, !ride && s.pinkSweep]} />
