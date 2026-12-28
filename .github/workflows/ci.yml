@@ -27,6 +27,8 @@ jobs:
       - run: npm run build:web
       - name: Verify static entry
         run: test -s dist/index.html
+      - name: Live DEV smoke (public endpoints only)
+        run: bash scripts/smoke-dev.sh
       - name: Dependency audit (report; review before release)
         if: always()
         run: npm audit --omit=dev --audit-level=high
