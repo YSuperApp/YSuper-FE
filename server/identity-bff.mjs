@@ -1,6 +1,5 @@
 // DEV-only, server-side. Never import this module in Expo client code.
-import pg from 'pg';
-import { createSessionVault, SESSION_MAX } from './web-session-vault.mjs';
+import { createRemoteVault, SESSION_MAX } from './web-session-vault.mjs';
 import { createCipheriv, createDecipheriv, createHash, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 
 export const FE_ORIGIN = 'https://ysuper-fe-dev.vercel.app';
@@ -11,7 +10,6 @@ export const SCOPE = 'openid offline_access profile.read';
 const TX = '__Host-ysuper-oidc-tx';
 const SESSION = '__Host-ysuper-web-session';
 const BROWSER = '__Host-ysuper-web-browser';
-const DB_HOST = 'ep-flat-heart-brsjan71.c-6.ap-southeast-1.aws.neon.tech';
 const TX_SECONDS = 300;
 const ACCESS_MAX = 900;
 const maxCookie = 3800;
@@ -51,19 +49,12 @@ function readCookie(request, name) {
 }
 function config(env) {
   if (env.YSUPER_BFF_ENABLED !== 'true') return null;
-  const key=env.YSUPER_BFF_COOKIE_KEY, vaultKey=env.YSUPER_BFF_VAULT_KEY, password=env.YSUPER_BFF_DB_PASSWORD;
-  if(![key,vaultKey].every(k=>validB64(k)&&Buffer.from(k,'base64url').length===32) || key===vaultKey ||
-     typeof password!=='string'||password.length<1||password.length>512) fail();
-  return {key:Buffer.from(key,'base64url'),vaultKey,password};
+  const key=env.YSUPER_BFF_COOKIE_KEY, serviceKey=env.YSUPER_BFF_SERVICE_KEY;
+  if(![key,serviceKey].every(k=>validB64(k)&&Buffer.from(k,'base64url').length===32) || key===serviceKey) fail();
+  return {key:Buffer.from(key,'base64url'),serviceKey};
 }
-function liveVault(cfg) {
-  // No connection from the disabled route. Explicit fixed DEV identity, direct TLS hostname verification,
-  // no DATABASE_URL, no caller URL, no owner or unverified TLS fallback.
-  const pool=new pg.Pool({host:DB_HOST,port:5432,database:'ysuper',user:'ysuper_web_bff',password:cfg.password,
-    ssl:{rejectUnauthorized:true,servername:DB_HOST},max:2,connectionTimeoutMillis:4000,idleTimeoutMillis:10000,
-    statement_timeout:5000,query_timeout:6000,application_name:'ysuper-web-bff-dev'});
-  pool.on('error',()=>{}); // no credentials or raw driver messages in logs
-  return createSessionVault({pool,key:cfg.vaultKey});
+function liveVault(cfg,fetcher) {
+  return createRemoteVault({serviceKey:cfg.serviceKey,fetcher});
 }
 function seal(key, name, data) {
   const iv = randomBytes(12);
@@ -202,14 +193,14 @@ function sameOriginPost(request) {
     (!request.headers.has('sec-fetch-site') || request.headers.get('sec-fetch-site') === 'same-origin');
 }
 // Dependency injection only for isolated tests. Real handlers remain disabled without complete reviewed config.
-export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=seconds, vault:fixtureVault}={}) {
+export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=seconds, vault:fixtureVault, vaultFetcher=globalThis.fetch}={}) {
   let sharedVault;
   async function handle(request, callback) {
     if(env.YSUPER_BFF_ENABLED!=='true')return json(404,{status:'disabled'});
     const url=new URL(request.url);
     if(url.origin!==FE_ORIGIN||url.pathname!==(callback?'/api/auth-callback':'/api/auth'))return json(404,{status:'disabled'});
     let cfg,vault;
-    try {cfg=config(env);vault=fixtureVault??(sharedVault??=liveVault(cfg));}catch{return json(503,{status:'unavailable'});}
+    try {cfg=config(env);vault=fixtureVault??(sharedVault??=liveVault(cfg,vaultFetcher));}catch{return json(503,{status:'unavailable'});}
     const key=cfg.key, now=clock(), browser=readCookie(request,BROWSER), handle=readCookie(request,SESSION);
     const validBrowser=handleValue(browser)?browser:null;
     const clear=[cookie(SESSION,'',0),cookie(TX,'',0)];
@@ -309,7 +300,7 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
         const ttl=Math.min(requested+token.expires_in-1,idExpiry,old.deadline)-clock();
         if(ttl<1)fail();
         return {material:{...old,access:token.access_token,refresh:token.refresh_token},accessSeconds:ttl};
-      });
+      },validBrowser);
       if(result.status==='signed_out') {
         const status=await logout(handle);
         // No Set-Cookie here: a stale refresh response must never erase a newer account's cookie.
