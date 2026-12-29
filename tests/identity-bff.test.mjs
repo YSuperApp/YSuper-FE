@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { createSessionVault } from '../server/web-session-vault.mjs';
+import { createSessionVault } from './fixtures/pg-session-vault.mjs';
 import { makeBff, FE_ORIGIN, ISSUER, CLIENT, CALLBACK, SCOPE } from '../server/identity-bff.mjs';
 import authRoute from '../api/auth.mjs';
 import callbackRoute from '../api/auth-callback.mjs';
@@ -14,7 +14,7 @@ const admin=new pg.Pool({...base,user:'postgres',password:'ci_fixture_owner_not_
 const pgOptions={...base,user:'ysuper_web_bff',password:'ci_fixture_runtime_not_a_secret'};
 const pools=[new pg.Pool(pgOptions),new pg.Pool(pgOptions)];
 const env={YSUPER_BFF_ENABLED:'true',YSUPER_BFF_COOKIE_KEY:randomBytes(32).toString('base64url'),
-  YSUPER_BFF_VAULT_KEY:randomBytes(32).toString('base64url'),YSUPER_BFF_DB_PASSWORD:'fixture-only'};
+  YSUPER_BFF_VAULT_KEY:randomBytes(32).toString('base64url'),YSUPER_BFF_SERVICE_KEY:randomBytes(32).toString('base64url')};
 const vaults=pools.map(pool=>createSessionVault({pool,key:env.YSUPER_BFF_VAULT_KEY}));
 before(async()=>{
   await admin.query("CREATE ROLE ysuper_web_bff LOGIN NOINHERIT PASSWORD 'ci_fixture_runtime_not_a_secret'; REVOKE CREATE ON SCHEMA public FROM PUBLIC;");

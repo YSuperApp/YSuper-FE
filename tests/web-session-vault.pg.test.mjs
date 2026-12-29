@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { createSessionVault, SESSION_MAX } from '../server/web-session-vault.mjs';
+import { createSessionVault, SESSION_MAX } from './fixtures/pg-session-vault.mjs';
 
 // Never connect to real Neon. No external URL, env credentials or provider hostname accepted.
 if(process.env.GITHUB_ACTIONS!=='true') throw new Error('Disposable GitHub PostgreSQL fixture required');
