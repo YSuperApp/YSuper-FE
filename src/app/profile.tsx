@@ -9,6 +9,7 @@ import { HomePanel, type HomePanelState } from '../components/home/home-panel';
 import { Brand } from '../components/home/home-primitives';
 import { BottomNavigation, Sidebar } from '../components/home/navigation';
 import { BackendStatus } from '../components/profile/backend-status';
+import { DevIdentity } from '../components/profile/dev-identity';
 import { ProfileContent, ProfileHeader, type ProfileDetail } from '../components/profile/profile-content';
 import { AppIcon } from '../components/ui/app-icon';
 import type { NavigationId, Service } from '../constants/home';
@@ -42,6 +43,7 @@ export default function ProfileScreen() {
       {desktop && <Sidebar width={sidebarWidth} active="account" onNavigate={navigate} />}
       <View style={s.main}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.scroll, desktop && s.desktopScroll, { paddingBottom: desktop ? 40 : 106 + insets.bottom }]}>
+          <DevIdentity />
           <ProfileHeader desktop={desktop} onDetail={setDetail} />
           <ProfileContent desktop={desktop} onDetail={setDetail} />
         </ScrollView>
@@ -64,3 +66,4 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background }, mobileScreen: { backgroundColor: '#2861FC' }, shell: { flex: 1, flexDirection: 'row' }, main: { flex: 1, backgroundColor: colors.background }, scroll: { width: '100%', maxWidth: 1280, alignSelf: 'center' }, desktopScroll: { paddingHorizontal: 32, paddingTop: 32 },
   overlay: { flex: 1, backgroundColor: '#10143766', alignItems: 'center', justifyContent: 'center', padding: 22 }, sheet: { width: '100%', maxWidth: 430, borderRadius: 24, backgroundColor: '#FFFFFF', padding: 24 }, sheetTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#F2F3FF' }, detailTitle: { fontFamily: fonts.bold, color: colors.ink, fontSize: 21, marginTop: 16 }, detailDescription: { fontFamily: fonts.regular, color: '#676B88', fontSize: 14, lineHeight: 25, marginTop: 12 }, done: { backgroundColor: colors.primary, borderRadius: 14, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 24 }, doneText: { color: '#FFFFFF', fontFamily: fonts.bold, fontSize: 14 },
 });
+
