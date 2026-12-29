@@ -84,7 +84,7 @@ test('real disposable PostgreSQL: least privilege, encrypted opaque sessions and
   });
   await t.test('absolute expiry and AEAD copy between rows are rejected; no token leaks from driver errors',async()=>{
     const expired=await one.create(material,300);
-    await admin.query(`UPDATE ${TABLE} SET created_at=clock_timestamp()-interval '8 days',expires_at=clock_timestamp()-interval '2 days',access_expires_at=clock_timestamp()-interval '2 days' WHERE id_digest=$1`,[digest(expired)]);
+    await admin.query(`UPDATE ${TABLE} SET created_at=statement_timestamp()-interval '8 days',expires_at=statement_timestamp()-interval '2 days',access_expires_at=statement_timestamp()-interval '2 days' WHERE id_digest=$1`,[digest(expired)]);
     assert.deepEqual(await two.inspect(expired),{status:'signed_out'});await terminal(expired);
     const a=await one.create(material,300),b=await one.create(material,300);
     await admin.query(`UPDATE ${TABLE} SET ciphertext=(SELECT ciphertext FROM ${TABLE} WHERE id_digest=$1) WHERE id_digest=$2`,[digest(a),digest(b)]);
