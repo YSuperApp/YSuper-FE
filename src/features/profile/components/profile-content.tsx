@@ -1,10 +1,10 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { profile, profileMenu, profileShortcuts } from '../../constants/profile';
-import { colors, fonts } from '../../constants/theme';
-import { Avatar } from '../home/home-primitives';
-import { AppIcon } from '../ui/app-icon';
+import { profile, profileMenu, profileShortcuts } from '../model/profile';
+import { colors, fonts } from '../../../shared/theme/tokens';
+import { Avatar } from '../../shell/index';
+import { AppIcon } from '../../../shared/ui/app-icon';
 
 export type ProfileDetail = { id?: string; title: string; description: string };
 type Props = { desktop: boolean; onDetail: (detail: ProfileDetail) => void };
@@ -33,15 +33,15 @@ export function ProfileContent({ desktop, onDetail }: Props) {
     <View style={[s.body, desktop && s.desktopColumns, desktop && s.bodyDesktop]}>
       {!desktop && <View style={s.shortcuts}>{profileShortcuts.map((item, index) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onDetail(item)} style={({ pressed }) => [s.shortcut, index > 0 && s.shortcutBorder, pressed && s.pressed]}><AppIcon name={item.icon} size={27} color={item.color} /><Text style={s.shortcutText}>{item.title}</Text></Pressable>)}</View>}
       <View style={[s.menu, desktop && s.desktopMenu]}>{profileMenu.map((item, index) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onDetail(item)} style={({ pressed }) => [s.menuRow, desktop && s.desktopMenuRow, index < profileMenu.length - 1 && s.menuBorder, pressed && s.pressed]}>
-        {item.id === 'about' ? <Image accessibilityLabel="YSuper" source={require('../../../assets/brand/ysuper-logo.png')} style={s.aboutLogo} resizeMode="contain" /> : <AppIcon name={item.icon} size={22} color="#60617D" />}
+        {item.id === 'about' ? <Image accessibilityLabel="YSuper" source={require('../../../../assets/brand/ysuper-logo.png')} style={s.aboutLogo} resizeMode="contain" /> : <AppIcon name={item.icon} size={22} color="#60617D" />}
         <Text style={s.menuTitle}>{item.title}</Text><AppIcon name="chevronRight" size={18} color="#777C9E" />
       </Pressable>)}</View>
       <View style={[s.sideContent, desktop && s.desktopSide]}>
         {desktop && <View style={s.shortcuts}>{profileShortcuts.map((item, index) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onDetail(item)} style={({ pressed }) => [s.shortcut, index > 0 && s.shortcutBorder, pressed && s.pressed]}><AppIcon name={item.icon} size={27} color={item.color} /><Text style={s.shortcutText}>{item.title}</Text></Pressable>)}</View>}
         <Pressable accessibilityRole="button" accessibilityLabel="Thông tin phiên bản YSuper" onPress={() => onDetail({ title: 'Phiên bản YSuper', description: 'Bạn đang trải nghiệm giao diện YSuper phiên bản 1.0.0. Thông tin cập nhật sẽ xuất hiện khi có phiên bản mới.' })}>
           <LinearGradient colors={['#4835ED', '#7561FF', '#75ACFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.banner}>
-            <View style={s.bannerText}><Image accessibilityLabel="YSuper" source={require('../../../assets/brand/ysuper-logo.png')} resizeMode="contain" style={s.bannerLogo} /><Text style={s.bannerTitle}>Cập nhật phiên bản mới</Text><Text style={s.bannerSubtitle}>Trải nghiệm tốt hơn</Text></View>
-            <Image source={require('../../../assets/profile/update-rocket.png')} style={s.rocket} resizeMode="contain" /><View style={s.bannerArrow}><AppIcon name="arrow" size={15} color="#6561FF" /></View>
+            <View style={s.bannerText}><Image accessibilityLabel="YSuper" source={require('../../../../assets/brand/ysuper-logo.png')} resizeMode="contain" style={s.bannerLogo} /><Text style={s.bannerTitle}>Cập nhật phiên bản mới</Text><Text style={s.bannerSubtitle}>Trải nghiệm tốt hơn</Text></View>
+            <Image source={require('../../../../assets/profile/update-rocket.png')} style={s.rocket} resizeMode="contain" /><View style={s.bannerArrow}><AppIcon name="arrow" size={15} color="#6561FF" /></View>
           </LinearGradient>
         </Pressable>
       </View>

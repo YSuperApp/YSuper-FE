@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, fonts } from '../../constants/theme';
+import { colors, fonts } from '../../../shared/theme/tokens';
 
 type State = { status: 'loading' | 'disabled' | 'unavailable' | 'signed_out' | 'local_logout_only' | 'refresh_due' | 'refreshing' | 'logout_required' | 'login_pending' }
   | { status: 'signed_in'; profile: { displayName: string } };

@@ -1,4 +1,4 @@
-import type { IconName } from '../components/ui/app-icon';
+import type { IconName } from '../../../shared/ui/app-icon';
 
 export type Service = { id: string; title: string; icon: IconName; gradient: readonly [string, string]; keywords: string; description: string };
 export const services: Service[] = [

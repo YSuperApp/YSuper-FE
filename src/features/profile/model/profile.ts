@@ -1,4 +1,4 @@
-import type { IconName } from '../components/ui/app-icon';
+import type { IconName } from '../../../shared/ui/app-icon';
 
 // Presentation data until the account API is connected.
 export const profile = { name: 'Minh Quân', membership: 'Thành viên Vàng', points: '12.580', balance: '1.250.000đ' };

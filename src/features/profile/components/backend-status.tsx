@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts } from '../../constants/theme';
-import { ApiError, createPublicApiClient, type ApplicationInfo } from '../../services/api/client';
+import { colors, fonts } from '../../../shared/theme/tokens';
+import { ApiError, createPublicApiClient, type ApplicationInfo } from '../../../shared/api/client';
 
 type State = { kind: 'loading' | 'unconfigured' | 'error' } | { kind: 'ready'; info: ApplicationInfo };
 

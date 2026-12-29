@@ -2,8 +2,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { fonts } from '../../constants/theme';
-import { AppIcon, type IconName } from '../ui/app-icon';
+import { fonts } from '../../../shared/theme/tokens';
+import { AppIcon, type IconName } from '../../../shared/ui/app-icon';
 
 const slides = [
   { title: 'Một ứng dụng\nVạn tiện ích', subtitle: 'Kết nối cuộc sống – Tiện ích trong tầm tay', gradient: ['#0648F2', '#3436ED', '#BD65F6'] as const },
@@ -27,14 +27,14 @@ export function HeroBanner({ compact, onExplore }: { compact: boolean; onExplore
       <LinearGradient colors={slide.gradient} start={{ x: 0, y: .4 }} end={{ x: 1, y: .75 }} style={StyleSheet.absoluteFill} />
       <View pointerEvents="none" style={[s.backgroundGlow, compact && { left: 90 }]} />
       <View style={[s.copy, condensed && { paddingLeft: 30 }, compact && s.copyCompact]}>
-        <Image source={require('../../../assets/brand/ysuper-logo.png')} resizeMode="contain" accessibilityLabel="YSuper" style={[s.heroLogo, condensed && { width: 108, height: 58, marginBottom: -8 }, compact && s.heroLogoCompact]} />
+        <Image source={require('../../../../assets/brand/ysuper-logo.png')} resizeMode="contain" accessibilityLabel="YSuper" style={[s.heroLogo, condensed && { width: 108, height: 58, marginBottom: -8 }, compact && s.heroLogoCompact]} />
         <Text style={[s.title, condensed && { fontSize: 28, lineHeight: 35 }, compact && s.titleCompact, compact && width < 360 && s.titleTiny]}>{slide.title}</Text>
         {!compact && <Text style={[s.subtitle, condensed && { fontSize: 11.5, marginTop: 10 }]}>{slide.subtitle}</Text>}
       </View>
       <View pointerEvents="none" style={[s.art, narrow && s.artNarrow, condensed && { top: -40 }, compact && s.artCompact, compact && width < 360 && s.artTiny]}>
         <View style={[s.orbit, compact && s.orbitCompact]} />
         <View style={[s.phone, compact && s.phoneCompact]}>
-          <View style={s.screen}><View style={s.notch} /><Image source={require('../../../assets/brand/ysuper-logo.png')} resizeMode="contain" accessible={false} style={s.phoneLogo} /><View style={s.phoneHome} /></View>
+          <View style={s.screen}><View style={s.notch} /><Image source={require('../../../../assets/brand/ysuper-logo.png')} resizeMode="contain" accessible={false} style={s.phoneLogo} /><View style={s.phoneHome} /></View>
         </View>
         <View style={[s.orbitFront, compact && s.orbitFrontCompact]} />
         <FloatingIcon icon="car" color="blue" compact={compact} style={compact ? { left: 25, top: 41 } : { left: 119, top: 31 }} />

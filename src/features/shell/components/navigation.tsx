@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, type PressableStateCallbackType, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { navigation, type NavigationId } from '../../constants/home';
-import { colors, fonts } from '../../constants/theme';
-import { AppIcon, type IconName } from '../ui/app-icon';
+import { navigation, type NavigationId } from '../model/catalog';
+import { colors, fonts } from '../../../shared/theme/tokens';
+import { AppIcon, type IconName } from '../../../shared/ui/app-icon';
 import { Brand } from './home-primitives';
 
 const sidebarNavigation: { id: NavigationId; title: string; icon: IconName }[] = navigation
