@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { navigation, promotions, services, type NavigationId, type Promotion, type Service } from '../../constants/home';
-import { colors, fonts } from '../../constants/theme';
-import { AppIcon, type IconName } from '../ui/app-icon';
+import { navigation, promotions, services, type NavigationId, type Promotion, type Service } from '../model/catalog';
+import { colors, fonts } from '../../../shared/theme/tokens';
+import { AppIcon, type IconName } from '../../../shared/ui/app-icon';
 import { Avatar } from './home-primitives';
 import { ServiceGrid } from './service-grid';
 

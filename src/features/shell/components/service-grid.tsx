@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, type PressableStateCallbackType, StyleSheet, Text, View } from 'react-native';
 
-import { type Service } from '../../constants/home';
-import { colors, fonts } from '../../constants/theme';
-import { AppIcon } from '../ui/app-icon';
+import { type Service } from '../model/catalog';
+import { colors, fonts } from '../../../shared/theme/tokens';
+import { AppIcon } from '../../../shared/ui/app-icon';
 
 export function ServiceGrid({ items, compact, onSelect }: { items: Service[]; compact: boolean; onSelect: (service: Service) => void }) {
   return <View style={[s.grid, compact && s.compactGrid]}>

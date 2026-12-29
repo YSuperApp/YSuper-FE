@@ -35,6 +35,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Verify feature and server boundaries
+        run: node --test tests/architecture.test.mjs
       - run: npm run test:api
       - name: Verify dependency compatibility (SVG stylesheet and Expo fingerprint)
         run: node --test tests/dependency-compat.test.mjs

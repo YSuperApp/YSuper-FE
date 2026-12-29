@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPublicApiClient, decodeApplicationInfo, parseApiOrigin } from '../src/services/api/client.ts';
+import { createPublicApiClient, decodeApplicationInfo, parseApiOrigin } from '../src/shared/api/client.ts';
 
 const response = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const valid = { name: 'YSuper', version: '1.0.0' };

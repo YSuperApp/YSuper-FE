@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Brand, Greeting, NotificationButton, SearchBar } from './home-primitives';
+import { Brand, Greeting, NotificationButton, SearchBar } from '../../shell/index';
 
 type Props = { desktop: boolean; query: string; onSearch: (value: string) => void; unread: number; onNotifications: () => void; onAccount: () => void; onScan: () => void };
 

@@ -2,9 +2,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image, Pressable, type PressableStateCallbackType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
-import { type Promotion } from '../../constants/home';
-import { colors, fonts } from '../../constants/theme';
-import { AppIcon } from '../ui/app-icon';
+import { type Promotion } from '../../shell/index';
+import { colors, fonts } from '../../../shared/theme/tokens';
+import { AppIcon } from '../../../shared/ui/app-icon';
 
 function Skyline() {
   return <View pointerEvents="none" style={s.skyline}><Svg width="100%" height="100%" viewBox="0 0 260 75">{[29, 46, 26, 62, 37, 70, 42, 55, 27, 63, 37].map((height, index) => <Rect key={index} x={index * 25} y={75 - height} width={16} height={height} fill="#0A5EDD" opacity={.14} />)}</Svg></View>;
@@ -19,7 +19,7 @@ export function PromotionCard({ promotion, compact = false, width, onPress }: { 
     <View style={[s.copy, compact && s.compactCopy]}>
       {ride ? <><Text style={[s.rideHeading, compact && s.compactRideHeading]}>Giảm đến <Text style={[s.percentage, compact && s.compactPercentage]}>50%</Text></Text><Text style={[s.rideLabel, compact && s.compactRideLabel]}>Đặt xe YMo</Text></> : <><Text style={[s.eyebrow, compact && s.compactEyebrow]}>{compact && promotion.id === 'shopping-offer' ? 'Voucher\nmua sắm' : promotion.eyebrow}</Text><Text style={[s.highlight, compact && s.compactHighlight]}>{promotion.highlight}</Text></>}
     </View>
-    <Image source={ride ? require('../../../assets/home/car.png') : require('../../../assets/home/gifts.png')} resizeMode="contain" accessible={false} style={[ride ? s.car : s.gifts, compact && (ride ? s.compactCar : s.compactGifts)]} />
+    <Image source={ride ? require('../../../../assets/home/car.png') : require('../../../../assets/home/gifts.png')} resizeMode="contain" accessible={false} style={[ride ? s.car : s.gifts, compact && (ride ? s.compactCar : s.compactGifts)]} />
   </Pressable>;
 }
 

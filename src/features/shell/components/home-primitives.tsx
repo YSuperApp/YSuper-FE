@@ -2,16 +2,16 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type ImageStyle, type StyleProp } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
-import { colors, fonts } from '../../constants/theme';
-import { AppIcon } from '../ui/app-icon';
+import { colors, fonts } from '../../../shared/theme/tokens';
+import { AppIcon } from '../../../shared/ui/app-icon';
 
 export function Brand({ small = false, white = false, style }: { small?: boolean; white?: boolean; style?: StyleProp<ImageStyle> }) {
-  return <Image source={require('../../../assets/brand/ysuper-logo.png')} accessibilityLabel="YSuper" resizeMode="contain" style={[s.brand, small && s.brandSmall, white && { tintColor: '#FFFFFF' }, style]} />;
+  return <Image source={require('../../../../assets/brand/ysuper-logo.png')} accessibilityLabel="YSuper" resizeMode="contain" style={[s.brand, small && s.brandSmall, white && { tintColor: '#FFFFFF' }, style]} />;
 }
 
 export function Avatar({ size = 46 }: { size?: number }) {
   return <View style={[s.avatarRing, { width: size, height: size, borderRadius: size / 2 }]}>
-    <Image source={require('../../../assets/home/avatar.png')} resizeMode="cover" accessibilityLabel="Ảnh đại diện Minh Quân" style={{ width: size - 6, height: size - 6, borderRadius: size / 2 }} />
+    <Image source={require('../../../../assets/home/avatar.png')} resizeMode="cover" accessibilityLabel="Ảnh đại diện Minh Quân" style={{ width: size - 6, height: size - 6, borderRadius: size / 2 }} />
   </View>;
 }
 
