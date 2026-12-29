@@ -1,10 +1,11 @@
-// DEV candidate, server-only. Not called by deployed BFF routes until the owner-approved release gates pass.
+// DEV only: server-side vault; gated routes never connect until reviewed configuration is explicitly enabled.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 
 export const SESSION_MAX = 7 * 24 * 60 * 60;
 export const ACCESS_MAX = 900;
 const LEASE_SECONDS = 45;
 const TABLE = 'public."IdentityWebSessions"';
+const BROWSERS = 'public."IdentityWebBrowsers"';
 const context = 'ysuper-bff-session-v1|https://ysuper-fe-dev.vercel.app|https://ysuper-be-dev.onrender.com/|ysuper-web-dev|';
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const b64 = /^[A-Za-z0-9_-]+$/;
@@ -14,7 +15,12 @@ const digest = handle => canonical(handle,32) ? createHash('sha256').update(hand
 const bad = () => { throw new Error('Web session operation rejected'); };
 function material(v) {
   if (!v || !token(v.access) || !token(v.refresh) || v.access === v.refresh || !guid.test(v.sub) || typeof v.sub !== 'string' || !canonical(v.nonce,32)) bad();
-  return {access:v.access,refresh:v.refresh,sub:v.sub,nonce:v.nonce};
+  const basic={access:v.access,refresh:v.refresh,sub:v.sub,nonce:v.nonce};
+  if(v.sid!==undefined || v.deadline!==undefined) {
+    if(typeof v.sid!=='string'||!guid.test(v.sid)||!Number.isSafeInteger(v.deadline))bad();
+    return {...basic,sid:v.sid,deadline:v.deadline};
+  }
+  return basic;
 }
 function lifetime(value) { if (!Number.isInteger(value) || value < 1 || value > ACCESS_MAX) bad(); return value; }
 function seal(key,id,version,value) {
@@ -101,7 +107,7 @@ export function createSessionVault({pool,key}) {
       const old=unseal(encryptionKey,claimed);
       const answer=await exchange({...old});
       const next=material(answer?.material), ttl=lifetime(answer?.accessSeconds);
-      if(next.sub!==old.sub || next.nonce!==old.nonce || next.refresh===old.refresh || next.access===old.access) bad();
+      if(next.sub!==old.sub || next.nonce!==old.nonce || next.sid!==old.sid || next.deadline!==old.deadline || next.refresh===old.refresh || next.access===old.access) bad();
       const version=randomUUID(), ciphertext=seal(encryptionKey,id,version,next);
       const rows=await query(`UPDATE ${TABLE} SET version=$3,ciphertext=$4,state='active',lease_until=NULL,
         access_expires_at=LEAST(expires_at,clock_timestamp()+($5::int*interval '1 second'))
@@ -115,5 +121,96 @@ export function createSessionVault({pool,key}) {
       return {status:'signed_out'};
     }
   }
-  return {create,inspect,refresh,terminate};
+  // Browser handle alone never authorizes access. The separate session handle must match its active row.
+  async function begin(browser,state) {
+    const id=digest(browser), generation=digest(state);if(!id||!generation)bad();
+    const rows=await query(`INSERT INTO ${BROWSERS} AS b(id_digest,phase,tx_digest,tx_expires_at)
+      VALUES($1,'pending',$2,statement_timestamp()+interval '300 seconds')
+      ON CONFLICT(id_digest) DO UPDATE SET phase='pending',tx_digest=EXCLUDED.tx_digest,
+        tx_expires_at=EXCLUDED.tx_expires_at,session_digest=NULL,changed_at=statement_timestamp()
+      WHERE b.phase<>'active' RETURNING id_digest`,[id,generation]);
+    return rows.length===1;
+  }
+  async function claim(browser,state) {
+    const id=digest(browser), generation=digest(state);if(!id||!generation)return false;
+    return (await query(`UPDATE ${BROWSERS} SET phase='claimed',changed_at=statement_timestamp()
+      WHERE id_digest=$1 AND phase='pending' AND tx_digest=$2 AND tx_expires_at>clock_timestamp() RETURNING id_digest`,[id,generation])).length===1;
+  }
+  async function cancel(browser,state) {
+    const id=digest(browser), generation=digest(state);if(!id||!generation)return;
+    await query(`UPDATE ${BROWSERS} SET phase='idle',tx_digest=NULL,tx_expires_at=NULL,changed_at=statement_timestamp()
+      WHERE id_digest=$1 AND phase='claimed' AND tx_digest=$2`,[id,generation]);
+  }
+  function sealProof(id,proof) {
+    if(!token(proof)||proof.length>4096)bad();
+    const iv=randomBytes(12), cipher=createCipheriv('aes-256-gcm',encryptionKey,iv);
+    cipher.setAAD(Buffer.from(context+id+'|revoke-only'));
+    const data=Buffer.concat([cipher.update(proof,'utf8'),cipher.final()]);
+    return Buffer.concat([iv,cipher.getAuthTag(),data]).toString('base64url');
+  }
+  function openProof(id,value) {
+    try {
+      if(typeof value!=='string'||!b64.test(value)||value.length>8192)return null;
+      const raw=Buffer.from(value,'base64url');if(raw.length<29||raw.toString('base64url')!==value)return null;
+      const d=createDecipheriv('aes-256-gcm',encryptionKey,raw.subarray(0,12));
+      d.setAAD(Buffer.from(context+id+'|revoke-only'));d.setAuthTag(raw.subarray(12,28));
+      const proof=Buffer.concat([d.update(raw.subarray(28)),d.final()]).toString('utf8');
+      return token(proof)&&proof.length<=4096?proof:null;
+    }catch{return null;}
+  }
+  // The browser generation check, session creation and pointer publication commit in one statement.
+  async function complete(browser,state,value,accessSeconds,proof) {
+    const bid=digest(browser), generation=digest(state), data=material(value);if(!bid||!generation||!data.sid||!data.deadline)bad();
+    const handle=randomBytes(32).toString('base64url'), id=digest(handle), version=randomUUID();
+    const ciphertext=seal(encryptionKey,id,version,data), revokeCipher=sealProof(id,proof);
+    const [row]=await query(`WITH locked AS MATERIALIZED (
+        SELECT id_digest FROM ${BROWSERS} WHERE id_digest=$1 AND phase='claimed' AND tx_digest=$2
+          AND tx_expires_at>clock_timestamp() FOR UPDATE
+      ), deadline AS MATERIALIZED (
+        SELECT LEAST(to_timestamp($7::double precision),statement_timestamp()+interval '604800 seconds') AS expiry
+      ), fresh AS (
+        INSERT INTO ${TABLE}(id_digest,version,expires_at,access_expires_at,state,ciphertext,revocation_ciphertext)
+        SELECT $3,$4,expiry,LEAST(expiry,statement_timestamp()+($8::int*interval '1 second')),'active',$5,$6
+        FROM locked CROSS JOIN deadline WHERE expiry>statement_timestamp()+interval '1 second'
+        RETURNING id_digest,expires_at
+      ), linked AS (
+        UPDATE ${BROWSERS} b SET phase='active',tx_digest=NULL,tx_expires_at=NULL,session_digest=f.id_digest,changed_at=statement_timestamp()
+        FROM locked l CROSS JOIN fresh f WHERE b.id_digest=l.id_digest RETURNING b.id_digest
+      ) SELECT floor(extract(epoch FROM (fresh.expires_at-clock_timestamp())))::int AS ttl FROM fresh CROSS JOIN linked`,
+      [bid,generation,id,version,ciphertext,revokeCipher,data.deadline,lifetime(accessSeconds)]);
+    return row&&row.ttl>0?{handle,ttl:row.ttl}:null;
+  }
+  async function browserStatus(browser,handle) {
+    const bid=digest(browser), sid=digest(handle);if(!bid)return {status:'signed_out'};
+    const [row]=await query(`SELECT phase,session_digest,tx_expires_at>clock_timestamp() AS tx_valid FROM ${BROWSERS} WHERE id_digest=$1`,[bid]);
+    if(row?.phase!=='active')return {status:row?.tx_valid?'login_pending':'signed_out'};
+    if(!sid||row.session_digest!==sid)return {status:'logout_required'};
+    const state=await inspect(handle);
+    return state.status==='signed_out'?{status:'logout_required'}:state;
+  }
+  // Logout serializes with callback publication and locks the linked session. The distinct
+  // revoke-only ciphertext survives refresh failure/lease expiry, but is scrubbed on logout.
+  async function logoutBrowser(browser,expectedHandle) {
+    const bid=digest(browser), sid=expectedHandle===undefined?null:digest(expectedHandle);
+    if(!bid||(expectedHandle!==undefined&&!sid))return {status:'signed_out'};
+    const [row]=await query(`WITH locked AS MATERIALIZED (
+        SELECT id_digest,phase,session_digest FROM ${BROWSERS}
+        WHERE id_digest=$1 AND ($2::text IS NULL OR session_digest=$2) FOR UPDATE
+      ), previous AS MATERIALIZED (
+        SELECT s.id_digest,s.revocation_ciphertext FROM ${TABLE} s JOIN locked l ON s.id_digest=l.session_digest FOR UPDATE OF s
+      ), cleared AS (
+        UPDATE ${TABLE} s SET state='terminal',ciphertext=NULL,lease_until=NULL,revocation_ciphertext=NULL
+        FROM previous p WHERE s.id_digest=p.id_digest RETURNING s.id_digest
+      ), reset AS (
+        UPDATE ${BROWSERS} b SET phase='idle',tx_digest=NULL,tx_expires_at=NULL,session_digest=NULL,changed_at=statement_timestamp()
+        FROM locked l WHERE b.id_digest=l.id_digest RETURNING b.id_digest
+      ) SELECT l.phase,p.id_digest,p.revocation_ciphertext FROM locked l JOIN reset r USING(id_digest)
+        LEFT JOIN previous p ON l.session_digest=p.id_digest LEFT JOIN cleared c ON c.id_digest=p.id_digest`,[bid,sid]);
+    if(!row)return {status:'signed_out'};
+    if(row.phase==='claimed')return {status:'local_logout_only'}; // exchange may already be in-flight
+    if(row.phase!=='active')return {status:'signed_out'};
+    const proof=openProof(row.id_digest,row.revocation_ciphertext);
+    return proof?{status:'revocation_required',proof}:{status:'local_logout_only'};
+  }
+  return {create,inspect,refresh,terminate,begin,claim,cancel,complete,browserStatus,logoutBrowser};
 }
