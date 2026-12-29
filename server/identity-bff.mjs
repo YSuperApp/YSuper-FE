@@ -1,13 +1,17 @@
 // DEV-only, server-side. Never import this module in Expo client code.
+import pg from 'pg';
+import { createSessionVault, SESSION_MAX } from './web-session-vault.mjs';
 import { createCipheriv, createDecipheriv, createHash, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 
 export const FE_ORIGIN = 'https://ysuper-fe-dev.vercel.app';
 export const ISSUER = 'https://ysuper-be-dev.onrender.com/';
 export const CLIENT = 'ysuper-web-dev';
 export const CALLBACK = FE_ORIGIN + '/api/auth-callback';
-export const SCOPE = 'openid profile.read';
+export const SCOPE = 'openid offline_access profile.read';
 const TX = '__Host-ysuper-oidc-tx';
 const SESSION = '__Host-ysuper-web-session';
+const BROWSER = '__Host-ysuper-web-browser';
+const DB_HOST = 'ep-flat-heart-brsjan71.c-6.ap-southeast-1.aws.neon.tech';
 const TX_SECONDS = 300;
 const ACCESS_MAX = 900;
 const maxCookie = 3800;
@@ -37,7 +41,7 @@ function redirect(result, cookies = []) {
   return new Response(null, { status: 303, headers });
 }
 function cookie(name, value, age) {
-  return name + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=' + (name === TX ? 'Lax' : 'Strict') + '; Max-Age=' + age;
+  return name + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=' + (name === SESSION ? 'Strict' : 'Lax') + '; Max-Age=' + age;
 }
 function readCookie(request, name) {
   const values = (request.headers.get('cookie') || '').split(';').map(x => x.trim()).filter(x => x.startsWith(name + '='));
@@ -47,10 +51,19 @@ function readCookie(request, name) {
 }
 function config(env) {
   if (env.YSUPER_BFF_ENABLED !== 'true') return null;
-  // Only a manually reviewed server secret, no origin/issuer/client from env or request.
-  const key = env.YSUPER_BFF_COOKIE_KEY;
-  if (!validB64(key) || Buffer.from(key, 'base64url').length !== 32) fail();
-  return Buffer.from(key, 'base64url');
+  const key=env.YSUPER_BFF_COOKIE_KEY, vaultKey=env.YSUPER_BFF_VAULT_KEY, password=env.YSUPER_BFF_DB_PASSWORD;
+  if(![key,vaultKey].every(k=>validB64(k)&&Buffer.from(k,'base64url').length===32) || key===vaultKey ||
+     typeof password!=='string'||password.length<1||password.length>512) fail();
+  return {key:Buffer.from(key,'base64url'),vaultKey,password};
+}
+function liveVault(cfg) {
+  // No connection from the disabled route. Explicit fixed DEV identity, direct TLS hostname verification,
+  // no DATABASE_URL, no caller URL, no owner or unverified TLS fallback.
+  const pool=new pg.Pool({host:DB_HOST,port:5432,database:'ysuper',user:'ysuper_web_bff',password:cfg.password,
+    ssl:{rejectUnauthorized:true,servername:DB_HOST},max:2,connectionTimeoutMillis:4000,idleTimeoutMillis:10000,
+    statement_timeout:5000,query_timeout:6000,application_name:'ysuper-web-bff-dev'});
+  pool.on('error',()=>{}); // no credentials or raw driver messages in logs
+  return createSessionVault({pool,key:cfg.vaultKey});
 }
 function seal(key, name, data) {
   const iv = randomBytes(12);
@@ -71,9 +84,8 @@ function open(key, name, value, now) {
     decipher.setAuthTag(raw.subarray(12, 28));
     const data = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8'));
     if (!plain(data) || !Number.isSafeInteger(data.exp) || data.exp <= now ||
-        data.exp > now + (name === TX ? TX_SECONDS : ACCESS_MAX)) return null;
+        data.exp > now + TX_SECONDS) return null;
     if (name === TX && ![data.state, data.nonce, data.verifier].every(v => validB64(v) && v.length === 43)) return null;
-    if (name === SESSION && (!isId(data.sub) || !tokenString(data.access))) return null;
     return data;
   } catch { return null; }
 }
@@ -113,7 +125,7 @@ async function metadata(fetcher) {
       !data.id_token_signing_alg_values_supported?.includes('RS256')) fail();
   return jwks.href;
 }
-async function identityToken(fetcher, jwksUri, value, tx, access, now) {
+async function identityToken(fetcher, jwksUri, value, tx, access, now, refreshed=false) {
   if (!tokenString(value)) fail();
   const parts = value.split('.');
   if (parts.length !== 3 || !parts.every(validB64)) fail();
@@ -138,16 +150,46 @@ async function identityToken(fetcher, jwksUri, value, tx, access, now) {
       !Number.isSafeInteger(claims.exp) || claims.exp <= now || claims.exp > now + ACCESS_MAX + 30 ||
       !Number.isSafeInteger(claims.iat) || claims.iat > now + 30 || claims.iat < now - TX_SECONDS - 30 ||
       (claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > now + 30)) ||
-      !exact(claims.nonce, tx.nonce) ||
+      (refreshed ? (claims.nonce!==undefined && !exact(claims.nonce,tx.nonce)) : !exact(claims.nonce,tx.nonce)) ||
       (claims.at_hash !== undefined && !exact(claims.at_hash, encode(hash(access).subarray(0, 16))))) fail();
   return claims;
 }
-async function profile(fetcher, access, subject) {
+async function profile(fetcher, access, subject, sid) {
   const response = await upstream(fetcher, ISSUER + 'api/v1/me', { headers:{ Authorization:'Bearer ' + access, Accept:'application/json' } });
   if (response.status === 401 || response.status === 403) return null;
   const user = await boundedJson(response);
-  if (!exact(user.subject, subject) || typeof user.displayName !== 'string' || user.displayName.length > 256 || !isId(user.version)) fail();
+  if (!exact(user.subject, subject) || !exact(user.session,sid) || typeof user.displayName !== 'string' || user.displayName.length > 256 || !isId(user.version)) fail();
   return { displayName:user.displayName, version:user.version }; // no session ID, subject, token, or arbitrary upstream fields.
+}
+function validateTokens(token) {
+  if(!tokenString(token.access_token)||!tokenString(token.refresh_token)||token.access_token===token.refresh_token||
+    typeof token.token_type!=='string'||token.token_type.toLowerCase()!=='bearer'||!Number.isSafeInteger(token.expires_in)||
+    token.expires_in<1||token.expires_in>ACCESS_MAX||(token.scope!==undefined&&
+    (typeof token.scope!=='string'||token.scope.split(' ').sort().join(' ')!==SCOPE.split(' ').sort().join(' '))))fail();
+}
+async function providerSession(fetcher,access,subject,now) {
+  const data=await boundedJson(await upstream(fetcher,ISSUER+'api/v1/me/web-session',{
+    headers:{Authorization:'Bearer '+access,Accept:'application/json'}
+  }));
+  if(!exact(data.subject,subject)||!isId(data.session)||!Number.isSafeInteger(data.sessionExpiresAt)||
+    data.sessionExpiresAt<=now||data.sessionExpiresAt>now+SESSION_MAX+30||
+    !tokenString(data.revocationProof)||data.revocationProof.length>4096||!isId(data.version)||
+    typeof data.displayName!=='string'||data.displayName.length>256)fail();
+  return {sid:data.session,deadline:data.sessionExpiresAt,proof:data.revocationProof};
+}
+async function revokeFamily(fetcher,proof) {
+  try {
+    if(!tokenString(proof)||proof.length>4096)return false;
+    const result=await upstream(fetcher,ISSUER+'api/v1/me/revoke-web-session',{
+      method:'POST',headers:{Authorization:'YSuper-Session-Revoke '+proof}
+    });
+    return result.status===204;
+  }catch{return false;}
+}
+const handleValue=v=>validB64(v)&&Buffer.from(v,'base64url').length===32;
+function totalDeadline(fetcher) {
+  const deadline=AbortSignal.timeout(35000);
+  return (url,opts)=>fetcher(url,{...opts,signal:AbortSignal.any([deadline,opts.signal])});
 }
 function authUrl(tx) {
   const url = new URL(ISSUER + 'connect/authorize');
@@ -159,74 +201,122 @@ function sameOriginPost(request) {
   return request.headers.get('origin') === FE_ORIGIN && request.headers.get('x-ysuper-bff') === '1' &&
     (!request.headers.has('sec-fetch-site') || request.headers.get('sec-fetch-site') === 'same-origin');
 }
-// Dependency injection only for isolated tests. Real handlers use defaults.
-export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=seconds}={}) {
+// Dependency injection only for isolated tests. Real handlers remain disabled without complete reviewed config.
+export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=seconds, vault:fixtureVault}={}) {
+  let sharedVault;
   async function handle(request, callback) {
-    let key;
-    try { key = config(env); } catch { return json(503,{status:'unavailable'}); }
-    if (!key) return json(404,{status:'disabled'});
-    const url = new URL(request.url);
-    if (url.origin !== FE_ORIGIN || url.pathname !== (callback ? '/api/auth-callback' : '/api/auth')) return json(404,{status:'disabled'});
-    const now = clock();
-    if (callback) {
-      if (request.method !== 'GET') return json(405,{status:'method_not_allowed'});
-      const tx = open(key, TX, readCookie(request, TX), now);
-      const allowed = new Set(['code','state','error','error_description','error_uri','iss']);
-      if (!tx || url.search.length > 12000 || [...url.searchParams.keys()].some(k => !allowed.has(k) || url.searchParams.getAll(k).length !== 1) ||
-          !exact(url.searchParams.get('state'), tx.state)) return redirect('failed');
-      const clear = [cookie(TX,'',0)];
-      if (url.searchParams.has('iss') && url.searchParams.get('iss') !== ISSUER) return redirect('failed',clear);
-      if (url.searchParams.has('error')) return redirect(url.searchParams.get('error') === 'access_denied' && !url.searchParams.has('code') ? 'denied' : 'failed',clear);
-      const code = url.searchParams.get('code');
-      if (!tokenString(code) || open(key,SESSION,readCookie(request,SESSION),now)) return redirect('failed',clear);
+    if(env.YSUPER_BFF_ENABLED!=='true')return json(404,{status:'disabled'});
+    const url=new URL(request.url);
+    if(url.origin!==FE_ORIGIN||url.pathname!==(callback?'/api/auth-callback':'/api/auth'))return json(404,{status:'disabled'});
+    let cfg,vault;
+    try {cfg=config(env);vault=fixtureVault??(sharedVault??=liveVault(cfg));}catch{return json(503,{status:'unavailable'});}
+    const key=cfg.key, now=clock(), browser=readCookie(request,BROWSER), handle=readCookie(request,SESSION);
+    const validBrowser=handleValue(browser)?browser:null;
+    const clear=[cookie(SESSION,'',0),cookie(TX,'',0)];
+    async function logout(expected) {
+      const result=await vault.logoutBrowser(validBrowser,expected);
+      if(result.status==='revocation_required')return await revokeFamily(fetcher,result.proof)?'signed_out':'local_logout_only';
+      return result.status;
+    }
+    if(callback) {
+      if(request.method!=='GET')return json(405,{status:'method_not_allowed'});
+      const tx=open(key,TX,readCookie(request,TX),now);
+      const allowed=new Set(['code','state','error','error_description','error_uri','iss']);
+      if(!validBrowser||!tx||url.search.length>12000||[...url.searchParams.keys()].some(k=>!allowed.has(k)||url.searchParams.getAll(k).length!==1)||
+        !exact(url.searchParams.get('state'),tx.state)||(url.searchParams.has('iss')&&url.searchParams.get('iss')!==ISSUER))return redirect('failed');
+      // Do not clear a transaction cookie in any callback response: a late response must not clear a newer start.
+      let proof, trustedAccess;
       try {
-        const jwksUri = await metadata(fetcher);
-        const token = await boundedJson(await upstream(fetcher,ISSUER+'connect/token',{
-          method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
+        if(!await vault.claim(validBrowser,tx.state))return redirect('failed');
+        if(url.searchParams.has('error')) {
+          await vault.cancel(validBrowser,tx.state);
+          return redirect(url.searchParams.get('error')==='access_denied'&&!url.searchParams.has('code')?'denied':'failed');
+        }
+        const code=url.searchParams.get('code');if(!tokenString(code))fail();
+        const wire=totalDeadline(fetcher);
+        const jwksUri=await metadata(wire);
+        const requested=clock();
+        const token=await boundedJson(await upstream(wire,ISSUER+'connect/token',{
+          method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
           body:new URLSearchParams({grant_type:'authorization_code',client_id:CLIENT,redirect_uri:CALLBACK,code,code_verifier:tx.verifier})
         }));
-        if (!tokenString(token.access_token) || typeof token.token_type !== 'string' || token.token_type.toLowerCase() !== 'bearer' ||
-            !Number.isSafeInteger(token.expires_in) || token.expires_in <= 0 || token.expires_in > ACCESS_MAX ||
-            token.refresh_token !== undefined || (token.scope !== undefined &&
-              (typeof token.scope !== 'string' || token.scope.split(' ').sort().join(' ') !== SCOPE.split(' ').sort().join(' ')))) fail();
-        const current = clock();
-        const claims = await identityToken(fetcher,jwksUri,token.id_token,tx,token.access_token,current);
-        if (!await profile(fetcher,token.access_token,claims.sub)) fail();
-        const exp = Math.min(claims.exp,now+token.expires_in);
-        const ttl = exp-clock();
-        if (ttl <= 0) fail();
-        return redirect('',[...clear,cookie(SESSION,seal(key,SESSION,{access:token.access_token,sub:claims.sub,exp}),ttl)]);
-      } catch { return redirect('failed',clear); } // no upstream detail, no retry of used authorization code.
+        validateTokens(token);
+        const claims=await identityToken(wire,jwksUri,token.id_token,tx,token.access_token,clock());
+        trustedAccess=token.access_token;
+        const bound=await providerSession(wire,token.access_token,claims.sub,clock());proof=bound.proof;
+        const ttl=Math.min(requested+token.expires_in-1,claims.exp,bound.deadline)-clock();
+        if(ttl<1)fail();
+        const published=await vault.complete(validBrowser,tx.state,{access:token.access_token,refresh:token.refresh_token,
+          sub:claims.sub,nonce:tx.nonce,sid:bound.sid,deadline:bound.deadline},ttl,proof);
+        if(!published)fail();
+        return redirect('',[cookie(SESSION,published.handle,Math.min(published.ttl,SESSION_MAX))]);
+      }catch {
+        // Late/failed publication: revoke only the newly issued family, never a later browser generation.
+        if(proof)await revokeFamily(fetcher,proof);
+        else if(trustedAccess)try {await upstream(fetcher,ISSUER+'api/v1/me/logout',{method:'POST',headers:{Authorization:'Bearer '+trustedAccess}});}catch {}
+        try{await vault.cancel(validBrowser,tx.state);}catch {}
+        return redirect('failed');
+      }
     }
-    if (request.method==='GET' && !url.search) {
-      const session=open(key,SESSION,readCookie(request,SESSION),now);
-      if (!session) return json(200,{status:'signed_out'},[cookie(SESSION,'',0)]);
+    if(request.method==='GET'&&!url.search) {
       try {
-        const user=await profile(fetcher,session.access,session.sub);
-        return user?json(200,{status:'signed_in',profile:user}):json(200,{status:'signed_out'},[cookie(SESSION,'',0)]);
-      } catch { return json(503,{status:'unavailable'}); }
+        const state=await vault.browserStatus(validBrowser,handle);
+        if(state.status!=='active')return json(200,{status:state.status});
+        const user=await profile(fetcher,state.material.access,state.material.sub,state.material.sid);
+        if(!user)return json(200,{status:'logout_required'});
+        // Do not report a previous account after concurrent explicit logout/account switch.
+        if((await vault.browserStatus(validBrowser,handle)).status!=='active')return json(200,{status:'logout_required'});
+        return json(200,{status:'signed_in',profile:user});
+      }catch{return json(503,{status:'unavailable'});}
     }
-    if (request.method!=='POST' || !sameOriginPost(request) || (url.search!=='?action=start' && url.search!=='?action=logout'))
-      return json(400,{status:'rejected'});
-    // No request body or caller-provided return URL, issuer, token, identity, scope or action parameters.
-    if (request.body !== null) return json(400,{status:'rejected'});
-    const session=open(key,SESSION,readCookie(request,SESSION),now);
-    if (url.search==='?action=start') {
-      if (session) return json(409,{status:'already_signed_in'});
+    if(request.method!=='POST'||!sameOriginPost(request)||request.body!==null||
+      !['?action=start','?action=logout','?action=refresh'].includes(url.search))return json(400,{status:'rejected'});
+    if(url.search==='?action=start') {
       try {
-        await metadata(fetcher); // fail closed when discovery/HTTPS is not ready.
-        const tx={state:random(),nonce:random(),verifier:random(),exp:clock()+TX_SECONDS};
-        return json(200,{authorize:authUrl(tx)},[cookie(TX,seal(key,TX,tx),TX_SECONDS),cookie(SESSION,'',0)]);
-      } catch { return json(503,{status:'unavailable'}); }
+        // Invalid/duplicate browser cookie fails closed; an absent one bootstraps a fresh opaque handle.
+        if(browser===null && (request.headers.get('cookie')||'').split(';').some(v=>v.trim().startsWith(BROWSER+'=')))return json(400,{status:'rejected'});
+        if(browser!==null&&!validBrowser)return json(400,{status:'rejected'});
+        await metadata(fetcher);
+        const bid=validBrowser??random(),tx={state:random(),nonce:random(),verifier:random(),exp:clock()+TX_SECONDS};
+        if(!await vault.begin(bid,tx.state))return json(409,{status:'logout_required'});
+        // Do not clear an existing session in a late concurrent start response.
+        return json(200,{authorize:authUrl(tx)},[cookie(BROWSER,bid,SESSION_MAX),cookie(TX,seal(key,TX,tx),TX_SECONDS)]);
+      }catch{return json(503,{status:'unavailable'});}
     }
-    const clear=[cookie(SESSION,'',0),cookie(TX,'',0)];
-    if (!session) return json(200,{status:'signed_out'},clear);
+    if(url.search==='?action=logout') {
+      try {
+        const status=!validBrowser&&handleValue(handle)?'local_logout_only':await logout(undefined);
+        return json(status==='local_logout_only'?503:200,{status},clear);
+      }catch{return json(503,{status:'unavailable'});} // DB failure: do not falsely claim local invalidation.
+    }
     try {
-      const response=await upstream(fetcher,ISSUER+'api/v1/me/logout',{method:'POST',headers:{Authorization:'Bearer '+session.access}});
-      if (response.status===204) return json(200,{status:'signed_out'},clear);
-      if (response.status===401) return json(200,{status:'signed_out'},clear);
-    } catch { /* Explicitly report uncertain server revocation; do not retry. */ }
-    return json(503,{status:'local_logout_only'},clear);
+      const previous=await vault.browserStatus(validBrowser,handle);
+      if(previous.status!=='refresh_due')return json(200,{status:previous.status==='active'?'active':previous.status});
+      const result=await vault.refresh(handle,async old=>{
+        const wire=totalDeadline(fetcher),jwksUri=await metadata(wire),requested=clock();
+        const token=await boundedJson(await upstream(wire,ISSUER+'connect/token',{
+          method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
+          body:new URLSearchParams({grant_type:'refresh_token',client_id:CLIENT,refresh_token:old.refresh})
+        }));
+        validateTokens(token);
+        let idExpiry=old.deadline;
+        if(token.id_token!==undefined) {
+          const claims=await identityToken(wire,jwksUri,token.id_token,{nonce:old.nonce},token.access_token,clock(),true);
+          if(!exact(claims.sub,old.sub))fail();idExpiry=claims.exp;
+        }
+        const bound=await providerSession(wire,token.access_token,old.sub,clock());
+        if(bound.sid!==old.sid||bound.deadline!==old.deadline)fail();
+        const ttl=Math.min(requested+token.expires_in-1,idExpiry,old.deadline)-clock();
+        if(ttl<1)fail();
+        return {material:{...old,access:token.access_token,refresh:token.refresh_token},accessSeconds:ttl};
+      });
+      if(result.status==='signed_out') {
+        const status=await logout(handle);
+        // No Set-Cookie here: a stale refresh response must never erase a newer account's cookie.
+        return json(status==='local_logout_only'?503:200,{status});
+      }
+      return json(result.status==='unavailable'?503:200,{status:result.status});
+    }catch{return json(503,{status:'unavailable'});}
   }
   return {auth:request=>handle(request,false),callback:request=>handle(request,true)};
 }
