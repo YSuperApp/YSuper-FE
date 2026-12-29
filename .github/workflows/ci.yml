@@ -24,6 +24,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:api
+      - name: Verify isolated DEV BFF authorization, cookie and failure boundaries
+        run: node --test tests/identity-bff.test.mjs
       - run: npm run build:web
       - name: Verify static entry
         run: test -s dist/index.html && test -s dist/profile.html
@@ -33,3 +35,4 @@ jobs:
         if: always()
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
+
