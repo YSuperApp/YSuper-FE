@@ -36,6 +36,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:api
+      - name: Verify dependency compatibility (SVG stylesheet and Expo fingerprint)
+        run: node --test tests/dependency-compat.test.mjs
       - name: Verify isolated DEV BFF authorization, cookie and failure boundaries
         run: node --test tests/identity-bff.test.mjs
       - name: Verify candidate durable server-side session with disposable PostgreSQL

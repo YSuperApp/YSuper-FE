@@ -38,5 +38,17 @@
     "build:web": "expo export --platform web",
     "test:api": "node --test tests/api-client.test.mjs"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.27"
+    },
+    "react-native-svg": {
+      "css-select": "7.0.0"
+    },
+    "css-select@7.0.0": {
+      "css-what": "8.1.0",
+      "domutils": "4.1.2"
+    }
+  }
 }
