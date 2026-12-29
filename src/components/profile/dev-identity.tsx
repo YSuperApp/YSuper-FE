@@ -52,7 +52,7 @@ export function DevIdentity() {
       });
       const data = await response.json();
       if (kind === 'start') {
-        if (response.status === 409 && data.status === 'logout_required') { setState({ status: 'logout_required' | 'login_pending' }); return; }
+        if (response.status === 409 && data.status === 'logout_required') { setState({ status: 'logout_required' }); return; }
         if (!response.ok || typeof data.authorize !== 'string') throw new Error();
         const target = new URL(data.authorize);
         if (target.origin !== AUTHORIZE_ORIGIN || target.pathname !== '/connect/authorize' ||
