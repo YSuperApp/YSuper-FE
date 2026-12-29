@@ -18,15 +18,15 @@ export function DevIdentity() {
     const controller = new AbortController();
     const url = new URL(window.location.href);
     const result = url.searchParams.get('identity');
-    if (result === 'failed' || result === 'denied') {
-      setNotice(result === 'denied' ? 'Bạn đã từ chối cấp quyền.' : 'Không hoàn tất được đăng nhập. Vui lòng bắt đầu lại.');
-      url.searchParams.delete('identity');
-      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-    }
     async function read() {
       try {
         const res = await fetch('/api/auth', { ...options, signal: controller.signal });
         if (controller.signal.aborted) return;
+        if (result === 'failed' || result === 'denied') {
+          setNotice(result === 'denied' ? 'Bạn đã từ chối cấp quyền.' : 'Không hoàn tất được đăng nhập. Vui lòng bắt đầu lại.');
+          url.searchParams.delete('identity');
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        }
         if (res.status === 404) { setState({ status: 'disabled' }); return; }
         if (!res.ok) throw new Error();
         const payload = await res.json();
