@@ -14,6 +14,18 @@ jobs:
     name: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ysuper_session_fixture
+          POSTGRES_PASSWORD: ci_fixture_owner_not_a_secret
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ysuper_session_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +38,8 @@ jobs:
       - run: npm run test:api
       - name: Verify isolated DEV BFF authorization, cookie and failure boundaries
         run: node --test tests/identity-bff.test.mjs
+      - name: Verify candidate durable server-side session with disposable PostgreSQL
+        run: node --test tests/web-session-vault.pg.test.mjs
       - run: npm run build:web
       - name: Verify static entry
         run: test -s dist/index.html && test -s dist/profile.html
