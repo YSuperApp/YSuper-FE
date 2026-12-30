@@ -43,7 +43,7 @@ jobs:
       - name: Verify dependency compatibility (SVG stylesheet and Expo fingerprint)
         run: node --test tests/dependency-compat.test.mjs
       - name: Verify isolated DEV BFF authorization, cookie and failure boundaries
-        run: node --test tests/identity-bff.test.mjs
+        run: node --test tests/identity-bff.test.mjs tests/miniapp-ymo.test.mjs
       - name: Verify isolated HTTP gateway contract and failure boundaries
         run: node --test tests/remote-vault.test.mjs
       - name: Verify historical vault state-machine parity fixture with disposable PostgreSQL

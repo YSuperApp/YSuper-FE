@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../auth/index';
@@ -29,6 +29,20 @@ export default function HomeScreen() {
     else setPanel({ kind: 'navigation', page });
   }
   function selectService(service: Service) {
+    if(service.id==='ride'&&Platform.OS==='web'&&typeof window!=='undefined'){
+      void (async()=>{
+        try{
+          const r=await fetch('/api/miniapp-ymo-availability',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)});
+          const v=r.ok?await r.json():null;
+          if(v?.enabled===true){
+            if(state.status==='signed_in'){window.location.assign('https://ymo-fe-user.vercel.app/api/superapp/start');return;}
+            router.push('/profile');return;
+          }
+        }catch{/* Existing disabled service fallback. */}
+        setPanel({kind:'service',service});
+      })();
+      return;
+    }
     if (service.id === 'more') navigate('services');
     else if (service.id === 'offers') navigate('offers');
     else if (service.id === 'payments') navigate('wallet');
