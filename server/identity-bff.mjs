@@ -316,8 +316,28 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
         return json(200,{status:'signed_in',profile:user});
       }catch{return json(503,{status:'unavailable'});}
     }
-    if(request.method!=='POST'||!['?action=start','?action=logout','?action=refresh','?action=profile','?action=miniapp-ymo'].includes(url.search))return rejectPost('method-or-action');
+    if(request.method!=='POST'||!['?action=start','?action=logout','?action=refresh','?action=profile','?action=miniapp-ymo','?action=miniapp-launch'].includes(url.search))return rejectPost('method-or-action');
     if(!sameOriginPost(request))return rejectPost('same-origin');
+    if(url.search==='?action=miniapp-launch'){
+      if(env.YSUPER_MINIAPP_YMO_ENABLED!=='true')return json(404,{status:'disabled'});
+      if(!await emptyPostBody(request))return rejectPost('nonempty-miniapp-launch');
+      try{
+        const state=await vault.browserStatus(validBrowser,handle);
+        if(state.status!=='active')return json(401,{status:'session_required'});
+        const material=state.material,wire=totalDeadline(fetcher);
+        const user=await profile(wire,material.access,material.sub,material.sid);
+        if(!user||(await vault.browserStatus(validBrowser,handle)).status!=='active')return json(401,{status:'session_required'});
+        const result=await upstream(wire,ISSUER+'api/mini-apps/ymo/launch',{
+          method:'POST',headers:{Authorization:'Bearer '+material.access,Accept:'application/json','Content-Type':'application/json'},body:'{}'
+        });
+        if(result.status===401||result.status===403)return json(401,{status:'session_required'});
+        if(result.status===404)return json(404,{status:'disabled'});
+        const data=await boundedJson(result);
+        if(Object.keys(data).join(',')!=='next'||data.next!=='https://ymo-fe-user.vercel.app/api/superapp/start')fail();
+        if((await vault.browserStatus(validBrowser,handle)).status!=='active')return json(401,{status:'session_required'});
+        return json(200,{next:data.next});
+      }catch{return json(503,{status:'unavailable'});}
+    }
     if(url.search==='?action=miniapp-ymo'){
       if(env.YSUPER_MINIAPP_YMO_ENABLED!=='true')return json(404,{status:'disabled'});
       const input=await readMiniAppInput(request);if(!input)return rejectPost('invalid-miniapp');

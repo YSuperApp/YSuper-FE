@@ -9,6 +9,7 @@ import { HomeHeader } from './components/home-header';
 import { HomePanel, type HomePanelState, AmbientBackground, SearchBar, BottomNavigation, Sidebar, ServiceGrid, promotions, services, type NavigationId, type Promotion, type Service, filterHomeItems, getHomeLayout } from '../shell/index';
 import { PromotionSection } from './components/promotion-section';
 import { AppIcon } from '../../shared/ui/app-icon';
+import { ymoAvailable, rememberYmo, launchYmo } from '../../shared/miniapp/ymo-launch';
 import { colors, fonts } from '../../shared/theme/tokens';
 
 export default function HomeScreen() {
@@ -32,11 +33,9 @@ export default function HomeScreen() {
     if(service.id==='ride'&&Platform.OS==='web'&&typeof window!=='undefined'){
       void (async()=>{
         try{
-          const r=await fetch('/api/miniapp-ymo-availability',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)});
-          const v=r.ok?await r.json():null;
-          if(v?.enabled===true){
-            if(state.status==='signed_in'){window.location.assign('https://ymo-fe-user.vercel.app/api/superapp/start');return;}
-            router.push('/profile');return;
+          if(await ymoAvailable()){
+            if(state.status==='signed_in'){if(await launchYmo())return;}
+            else {rememberYmo();router.push('/profile');return;}
           }
         }catch{/* Existing disabled service fallback. */}
         setPanel({kind:'service',service});
