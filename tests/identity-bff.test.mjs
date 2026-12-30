@@ -49,11 +49,11 @@ const discovery={issuer:ISSUER,authorization_endpoint:ISSUER+'connect/authorize'
 
 function fixture(change={}) {
   const transactions=new Map(),activity=[];let timeOffset=0,refreshCalls=0,revokeCalls=0,sequence=0;
-  const families=new Map(),tokenMap=new Map();
+  const families=new Map(),tokenMap=new Map(),profiles=new Map();let writes=0;
   function grant(subject) {
     const id=++sequence,f={subject,sid:id===1?sid:'bad41e90-040d-4401-88af-'+String(id).padStart(12,'0'),deadline:now()+3600,revoked:false,
       access:ACCESS+'-'+id,refresh:REFRESH+'-'+id,proof:PROOF+'-'+id};
-    families.set(f.proof,f);tokenMap.set(f.access,f);return f;
+    families.set(f.proof,f);tokenMap.set(f.access,f);if(!profiles.has(subject))profiles.set(subject,{displayName:'Synthetic tester',version});return f;
   }
   const fetcher=async(url,opts)=>{
     activity.push(url);assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');
@@ -82,7 +82,16 @@ function fixture(change={}) {
     }
     if(url===ISSUER+'api/v1/me'||url===ISSUER+'api/v1/me/web-session'){
       const f=tokenMap.get(opts.headers.Authorization?.slice(7));if(!f||f.revoked)return json({},401);
-      return json({subject:f.subject,session:f.sid,displayName:'Synthetic tester',version,
+      const profile=profiles.get(f.subject);
+      if(opts.method==='PATCH'){
+        writes++;const input=JSON.parse(opts.body);
+        assert.deepEqual(Object.keys(input).sort(),['displayName','version']);
+        if(change.writeDenied)return json({},403);
+        if(input.version!==profile.version)return json({},409);
+        const next={displayName:input.displayName,version:'105158b5-f8a2-4707-92fa-a798cb95199e'};
+        profiles.set(f.subject,next);return json(next);
+      }
+      return json({subject:f.subject,session:f.sid,...profile,
         ...(url.endsWith('web-session')?{sessionExpiresAt:f.deadline,revocationProof:f.proof,...change.bound}:{}),...change.profile});
     }
     if(url===ISSUER+'api/v1/me/revoke-web-session'){
@@ -115,7 +124,7 @@ function fixture(change={}) {
     assert.ok(!JSON.stringify(r.headers.getSetCookie()).includes(REFRESH));
     return {...t,session,cookies:t.browser+'; '+session};
   }
-  return {bffs,start,callback,login,activity,families,counts:()=>({refreshCalls,revokeCalls}),advance:v=>{timeOffset=v;}};
+  return {bffs,start,callback,login,activity,families,profiles,writes:()=>writes,counts:()=>({refreshCalls,revokeCalls}),advance:v=>{timeOffset=v;}};
 }
 
 test('disabled and incomplete-config routes fail closed; no connection or downstream call',async()=>{
@@ -225,4 +234,25 @@ test('logout during refresh; reject changed subject/SID/deadline/invalid refresh
   const bad=fixture({logoutFails:true}),b=await bad.login();const r=await bad.bffs[0].auth(post('logout',b.cookies));
   assert.equal(r.status,503);assert.deepEqual(await r.json(),{status:'local_logout_only'});
   assert.deepEqual(await (await bad.bffs[1].auth(get('/api/auth',b.cookies))).json(),{status:'signed_out'});
+});
+
+test('profile write: exact scope, CSRF, bounded DTO, stale version, isolated account and logout denial',async()=>{
+  const a=fixture(),t=await a.login(),b=await a.login('',1,sub2);
+  const edit=(cookie,payload,origin=FE_ORIGIN,header='1')=>new Request(FE_ORIGIN+'/api/auth?action=profile',{method:'POST',headers:{origin,'x-ysuper-bff':header,'content-type':'application/json',cookie},body:JSON.stringify(payload)});
+  const valid={displayName:'Updated synthetic A',version};
+  for(const request of [edit(t.cookies,valid,'https://wrong.invalid'),edit(t.cookies,valid,FE_ORIGIN,'0'),edit(t.cookies,{...valid,subject:sub2}),edit(t.cookies,{...valid,displayName:'x'.repeat(81)}),edit(t.cookies,{...valid,version:'bad'})])
+    assert.equal((await a.bffs[0].auth(request)).status,400);
+  assert.equal(a.writes(),0);
+  assert.equal((await a.bffs[0].auth(edit('',valid))).status,401);
+  assert.deepEqual(await (await a.bffs[0].auth(edit(t.cookies,valid))).json(),{status:'updated'});
+  assert.equal(a.writes(),1);
+  assert.equal(a.profiles.get(sub).displayName,valid.displayName);
+  assert.equal(a.profiles.get(sub2).displayName,'Synthetic tester');
+  assert.equal((await a.bffs[0].auth(edit(t.cookies,valid))).status,409);
+  assert.equal(a.writes(),1);
+  await a.bffs[0].auth(post('logout',t.cookies));
+  assert.equal((await a.bffs[0].auth(edit(t.cookies,valid))).status,401);
+  assert.equal((await a.bffs[1].auth(get('/api/auth',b.cookies))).status,200);
+  const denied=fixture({writeDenied:true}),d=await denied.login();
+  assert.equal((await denied.bffs[0].auth(edit(d.cookies,valid))).status,403);
 });

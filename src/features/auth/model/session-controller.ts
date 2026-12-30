@@ -1,4 +1,4 @@
-import type { AuthAction, AuthSnapshot, AuthStatus, SessionClient } from './web-session';
+import type { AuthAction, AuthSnapshot, AuthStatus, Profile, SessionClient } from './web-session';
 
 export const initialAuth: AuthSnapshot = { status: 'loading', busy: null, notice: '' };
 const unavailable = 'Tạm thời không thể xác nhận phiên. Vui lòng kiểm tra lại.';
@@ -15,7 +15,7 @@ export function createSessionController(client: SessionClient, navigate: (url: s
   let generation = 0;
   let needsCheck = false;
   let notifyPeers = invalidatePeers;
-  function publish(value: AuthStatus, busy: AuthAction | null = null, notice = '') {
+  function publish(value: AuthStatus, busy: AuthAction | 'profile' | null = null, notice = '') {
     snapshot = { ...value, busy, notice };
     for (const listener of listeners) listener();
   }
@@ -64,9 +64,31 @@ export function createSessionController(client: SessionClient, navigate: (url: s
       }
     }
   }
+  async function writeProfile(input: Profile) {
+    if (native || mutation || snapshot.status !== 'signed_in' || snapshot.profile.version !== input.version) return;
+    const displayName = input.displayName.trim();
+    if (!displayName || displayName.length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(displayName)) return;
+    interruptRead();
+    const abort = new AbortController(); mutation = abort;
+    publish({ status: 'loading' }, 'profile');
+    let notice = 'Chưa xác nhận được kết quả lưu. Kiểm tra lại trước khi sửa.';
+    try {
+      const result = await client.writeProfile({displayName,version:input.version}, abort.signal);
+      if (abort.signal.aborted) return;
+      notice = result === 'updated' ? 'Đã cập nhật tên hiển thị.' :
+        result === 'conflict' ? 'Hồ sơ đã thay đổi. Kiểm tra tên mới trước khi sửa lại.' :
+        result === 'forbidden' ? 'Phiên này chưa được cấp quyền sửa. Vui lòng đăng xuất và đăng nhập lại.' :
+        result === 'invalid' ? 'Tên hiển thị không hợp lệ.' : 'Phiên không còn hợp lệ.';
+      notifyPeers();
+    } catch { /* A timeout may have committed. Never automatically retry or claim success. */ }
+    finally {
+      if (mutation === abort) mutation = null;
+      if (!abort.signal.aborted) { needsCheck = false; await check(notice); }
+    }
+  }
   function dispose() { interruptRead(); mutation?.abort(); mutation = null; needsCheck = false; }
   // Peer notification contains no identity, only an instruction to revalidate the BFF cookie.
   function invalidate() { if (!native) { interruptRead(); void check(''); } }
-  return { read: check, action, invalidate, dispose, setPeerNotifier: (notify: () => void) => { notifyPeers = notify; }, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, getSnapshot: () => snapshot };
+  return { read: check, action, writeProfile, invalidate, dispose, setPeerNotifier: (notify: () => void) => { notifyPeers = notify; }, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, getSnapshot: () => snapshot };
 }
 export type SessionController = ReturnType<typeof createSessionController>;

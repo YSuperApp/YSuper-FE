@@ -45,7 +45,7 @@ export function useAuth() {
   const controller = useContext(AuthContext);
   if (!controller) throw new Error('AuthProvider is required');
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, () => initialAuth);
-  return { state, action: controller.action, revalidate: controller.read,
+  return { state, action: controller.action, writeProfile: controller.writeProfile, revalidate: controller.read,
     openAccount: (flow: 'register' | 'verify' | 'recovery') => {
       if (Platform.OS === 'web') window.location.assign(ACCOUNT_URL + '?flow=' + flow);
     } };

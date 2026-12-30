@@ -64,3 +64,19 @@ test('native remains explicitly unavailable until a reviewed native client and s
   await controller.read(); await controller.action('start');
   assert.equal(calls, 0); assert.equal(controller.getSnapshot().status, 'unsupported');
 });
+
+test('profile save uses only current version and explicit same-origin write, never retries', async () => {
+  const calls=[];const client=createWebSessionClient(async (path,options)=>{
+    calls.push([path,options]);return response({status:'updated'});
+  });
+  assert.equal(await client.writeProfile({displayName:'New name',version},opaqueSignal()),'updated');
+  assert.equal(calls[0][0],'/api/auth?action=profile');
+  assert.deepEqual(JSON.parse(calls[0][1].body),{displayName:'New name',version});
+  assert.equal(calls[0][1].headers['X-YSUPER-BFF'],'1');
+  let writes=0, reads=0;const pending=deferred();
+  const controller=createSessionController({read:async()=>signed(++reads===1?'A':'New name'),writeProfile:async()=>{writes++;return pending.promise;},action:async()=>({status:'signed_out'})},()=>{},()=>{});
+  await controller.read();await controller.writeProfile({displayName:'Wrong',version:'stale'});assert.equal(writes,0);
+  const first=controller.writeProfile({displayName:'New name',version});await controller.writeProfile({displayName:'New name',version});
+  assert.equal(writes,1);assert.equal('profile' in controller.getSnapshot(),false);
+  pending.resolve('updated');await first;assert.equal(controller.getSnapshot().profile.displayName,'New name');
+});

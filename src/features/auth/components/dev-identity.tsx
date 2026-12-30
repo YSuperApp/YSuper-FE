@@ -1,9 +1,21 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { TextInput, ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '../../../shared/theme/tokens';
 import { useAuth } from '../model/auth-provider';
+import type { Profile } from '../model/web-session';
+
+function EditName({ profile, save }: { profile: Profile; save: (p: Profile) => void }) {
+  const [value,setValue] = useState(profile.displayName);
+  const valid = !!value.trim() && value.trim().length <= 80 && value.trim() !== profile.displayName && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
+  return <View style={s.editor}>
+    <Text style={s.fieldLabel}>Tên hiển thị</Text>
+    <TextInput accessibilityLabel="Tên hiển thị" style={s.input} value={value} onChangeText={setValue} maxLength={80} autoCapitalize="words" />
+    <Pressable accessibilityRole="button" accessibilityState={{disabled: !valid}} disabled={!valid} onPress={() => save({displayName:value.trim(),version:profile.version})} style={[s.button,!valid && s.dim]}><Text style={s.buttonText}>Lưu tên hiển thị</Text></Pressable>
+  </View>;
+}
 
 export function DevIdentity() {
-  const { state, action, revalidate, openAccount } = useAuth();
+  const { state, action, writeProfile, revalidate, openAccount } = useAuth();
   const busy = state.busy !== null;
   const status = state.status;
   const message = status === 'loading' ? 'Đang kiểm tra phiên…'
@@ -33,6 +45,7 @@ export function DevIdentity() {
     {status === 'signed_out' && button('Đăng nhập', () => void action('start'))}
     {status === 'login_pending' && button('Bắt đầu lại đăng nhập', () => void action('start'))}
     {status === 'refresh_due' && button('Làm mới phiên', () => void action('refresh'))}
+    {state.status === 'signed_in' && <EditName key={state.profile.version} profile={state.profile} save={p => void writeProfile(p)} />}
     {canLogout && button('Đăng xuất', () => void action('logout'), true)}
     {['unavailable', 'local_logout_only', 'refreshing', 'authenticating'].includes(status) &&
       button('Kiểm tra lại', () => void revalidate(''), true)}
@@ -53,6 +66,7 @@ const s = StyleSheet.create({
   button: { backgroundColor: colors.primary, minHeight: 48, borderRadius: 14, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 },
   secondaryButton: { backgroundColor: colors.surface, borderWidth: 1, borderColor: '#C9D5FF' },
   buttonText: { fontFamily: fonts.bold, color: '#FFF', fontSize: 14 }, secondaryText: { color: colors.primary },
+  editor: { gap: 8 }, fieldLabel: { fontFamily: fonts.semibold, fontSize: 13, color: colors.ink }, input: { minHeight: 48, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, color: colors.ink, backgroundColor: colors.surface, fontFamily: fonts.regular, fontSize: 14 },
   dim: { opacity: 0.62 }, links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 14 },
   link: { minHeight: 44, justifyContent: 'center' }, linkText: { fontFamily: fonts.semibold, color: colors.primary, fontSize: 12 },
 });

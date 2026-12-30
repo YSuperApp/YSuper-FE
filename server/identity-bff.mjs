@@ -6,7 +6,7 @@ export const FE_ORIGIN = 'https://ysuper-fe-dev.vercel.app';
 export const ISSUER = 'https://ysuper-be-dev.onrender.com/';
 export const CLIENT = 'ysuper-web-dev';
 export const CALLBACK = FE_ORIGIN + '/api/auth-callback';
-export const SCOPE = 'openid offline_access profile.read';
+export const SCOPE = 'openid offline_access profile.read profile.write';
 const TX = '__Host-ysuper-oidc-tx';
 const SESSION = '__Host-ysuper-web-session';
 const BROWSER = '__Host-ysuper-web-browser';
@@ -214,6 +214,34 @@ async function emptyPostBody(request) {
     if(reader){if(!done)void reader.cancel().catch(()=>{});reader.releaseLock();}
   }
 }
+// A profile edit is the only body-bearing operation. No arbitrary upstream body/route or identity.
+async function profileInput(request) {
+  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json' || !request.body)return null;
+  const declared=request.headers.get('content-length');
+  if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>2048))return null;
+  let reader,timer,done=false;
+  try {
+    reader=request.body.getReader();const chunks=[];let size=0;
+    const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1000);});
+    for(let i=0;i<16;i++){
+      const part=await Promise.race([reader.read(),timeout]);
+      if(!part)return null;
+      if(part.done){done=true;break;}
+      if(!(part.value instanceof Uint8Array)||(size+=part.value.byteLength)>2048)return null;
+      chunks.push(Buffer.from(part.value));
+    }
+    if(!done)return null;
+    const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if(!plain(value)||Object.keys(value).sort().join(',')!=='displayName,version'||
+      typeof value.displayName!=='string'||!isId(value.version)||value.version==='00000000-0000-0000-0000-000000000000')return null;
+    const displayName=value.displayName.trim();
+    if(!displayName||displayName.length>80||/[\u0000-\u001f\u007f-\u009f]/u.test(displayName))return null;
+    return {displayName,version:value.version};
+  }catch{return null;}finally{
+    clearTimeout(timer);
+    if(reader){if(!done)void reader.cancel().catch(()=>{});reader.releaseLock();}
+  }
+}
 function rejectPost(reason) {
   // Fixed reason labels only; never log a request, cookie, token or identity.
   console.warn('YSuper DEV BFF rejected POST: '+reason);
@@ -287,8 +315,36 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
         return json(200,{status:'signed_in',profile:user});
       }catch{return json(503,{status:'unavailable'});}
     }
-    if(request.method!=='POST'||!['?action=start','?action=logout','?action=refresh'].includes(url.search))return rejectPost('method-or-action');
+    if(request.method!=='POST'||!['?action=start','?action=logout','?action=refresh','?action=profile'].includes(url.search))return rejectPost('method-or-action');
     if(!sameOriginPost(request))return rejectPost('same-origin');
+    if(url.search==='?action=profile'){
+      const input=await profileInput(request);
+      if(!input)return rejectPost('invalid-profile');
+      try {
+        const state=await vault.browserStatus(validBrowser,handle);
+        if(state.status!=='active')return json(401,{status:'session_required'});
+        const wire=totalDeadline(fetcher), material=state.material;
+        // Confirm the cookie maps to the same authenticated subject AND the version displayed.
+        const current=await profile(wire,material.access,material.sub,material.sid);
+        if(!current)return json(401,{status:'session_required'});
+        if(current.version!==input.version)return json(409,{status:'conflict'});
+        if((await vault.browserStatus(validBrowser,handle)).status!=='active')return json(401,{status:'session_required'});
+        // BE owns authorization, optimistic concurrency and the subject. No subject ever accepted from browser.
+        const result=await upstream(wire,ISSUER+'api/v1/me',{
+          method:'PATCH',headers:{Authorization:'Bearer '+material.access,Accept:'application/json','Content-Type':'application/json'},
+          body:JSON.stringify(input)
+        });
+        if(result.status===409)return json(409,{status:'conflict'});
+        if(result.status===403)return json(403,{status:'forbidden'});
+        if(result.status===401)return json(401,{status:'session_required'});
+        if(result.status===400)return json(400,{status:'invalid'});
+        const updated=await boundedJson(result);
+        if(updated.displayName!==input.displayName||!isId(updated.version)||updated.version===input.version)fail();
+        // Never expose a stale account or claim success after account switched during request.
+        if((await vault.browserStatus(validBrowser,handle)).status!=='active')return json(401,{status:'session_required'});
+        return json(200,{status:'updated'});
+      }catch{return json(503,{status:'unavailable'});}
+    }
     if(!await emptyPostBody(request))return rejectPost('nonempty-or-unreadable-body');
     if(url.search==='?action=start') {
       try {
