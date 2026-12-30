@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HomePanel, type HomePanelState, Brand, BottomNavigation, Sidebar, type NavigationId, type Service, getHomeLayout } from '../shell/index';
@@ -9,6 +9,7 @@ import { BackendStatus } from './components/backend-status';
 import { DevIdentity, useAuth } from '../auth/index';
 import { ProfileContent, ProfileHeader, type ProfileDetail } from './components/profile-content';
 import { AppIcon } from '../../shared/ui/app-icon';
+import { launchYmo, takeYmoIntent } from '../../shared/miniapp/ymo-launch';
 import { colors, fonts } from '../../shared/theme/tokens';
 
 export default function ProfileScreen() {
@@ -16,6 +17,7 @@ export default function ProfileScreen() {
   const { desktop, sidebarWidth } = getHomeLayout(width);
   const insets = useSafeAreaInsets();
   const { state, action } = useAuth();
+  useEffect(()=>{if(Platform.OS==='web'&&state.status==='signed_in'&&takeYmoIntent())void launchYmo();},[state.status]);
   const displayName = state.status === 'signed_in' ? state.profile.displayName : undefined;
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
   const safeDetail = detail?.id === 'personal' ? (displayName ? { ...detail, description: 'Tên hiển thị: ' + displayName } : null) : detail;

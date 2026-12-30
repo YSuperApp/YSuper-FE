@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../auth/index';
@@ -9,6 +9,7 @@ import { HomeHeader } from './components/home-header';
 import { HomePanel, type HomePanelState, AmbientBackground, SearchBar, BottomNavigation, Sidebar, ServiceGrid, promotions, services, type NavigationId, type Promotion, type Service, filterHomeItems, getHomeLayout } from '../shell/index';
 import { PromotionSection } from './components/promotion-section';
 import { AppIcon } from '../../shared/ui/app-icon';
+import { ymoAvailable, rememberYmo, launchYmo } from '../../shared/miniapp/ymo-launch';
 import { colors, fonts } from '../../shared/theme/tokens';
 
 export default function HomeScreen() {
@@ -29,6 +30,18 @@ export default function HomeScreen() {
     else setPanel({ kind: 'navigation', page });
   }
   function selectService(service: Service) {
+    if(service.id==='ride'&&Platform.OS==='web'&&typeof window!=='undefined'){
+      void (async()=>{
+        try{
+          if(await ymoAvailable()){
+            if(state.status==='signed_in'){if(await launchYmo())return;}
+            else {rememberYmo();router.push('/profile');return;}
+          }
+        }catch{/* Existing disabled service fallback. */}
+        setPanel({kind:'service',service});
+      })();
+      return;
+    }
     if (service.id === 'more') navigate('services');
     else if (service.id === 'offers') navigate('offers');
     else if (service.id === 'payments') navigate('wallet');
