@@ -10,7 +10,7 @@ const sidebarNavigation: { id: NavigationId; title: string; icon: IconName }[] =
   .filter(item => !['wallet', 'orders', 'notifications'].includes(item.id))
   .map(item => item.id === 'settings' ? { id: 'account', title: 'Hồ sơ', icon: 'user' } : item);
 
-export function Sidebar({ width, active, onNavigate }: { width: number; active: NavigationId; onNavigate: (id: NavigationId) => void }) {
+export function Sidebar({ width, active, onNavigate, accountAction, accountActionLabel, disabled }: { width: number; active: NavigationId; onNavigate: (id: NavigationId) => void; accountAction?: () => void; accountActionLabel?: string; disabled?: boolean }) {
   return <View style={[s.sidebar, { width }]}>
     <View style={s.brand}><Brand /></View>
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.sidebarScroll}>
@@ -25,7 +25,7 @@ export function Sidebar({ width, active, onNavigate }: { width: number; active: 
         <View pointerEvents="none" style={s.rocket}><AppIcon name="rocket" size={60} color="#5367FF" strokeWidth={1.5} /></View>
         <View pointerEvents="none" style={s.sparkle}><AppIcon name="star" size={11} color="#FFD44D" filled /></View>
       </LinearGradient>
-      <Pressable accessibilityRole="button" onPress={() => onNavigate('account')} style={({ pressed }) => [s.logout, pressed && s.pressed]}><AppIcon name="logout" size={22} color="#DC2626" /><Text style={s.logoutText}>Đăng xuất</Text></Pressable>
+      {accountAction && <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled }} onPress={accountAction} style={({ pressed }) => [s.logout, (pressed || disabled) && s.pressed]}><AppIcon name={accountActionLabel === "Đăng xuất" ? "logout" : "user"} size={22} color={accountActionLabel === "Đăng xuất" ? "#DC2626" : colors.primary} /><Text style={[s.logoutText, accountActionLabel !== "Đăng xuất" && { color: colors.primary }]}>{accountActionLabel}</Text></Pressable>}
     </ScrollView>
   </View>;
 }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '../auth/index';
 import { HeroBanner } from './components/hero-banner';
 import { HomeHeader } from './components/home-header';
 import { HomePanel, type HomePanelState, AmbientBackground, SearchBar, BottomNavigation, Sidebar, ServiceGrid, promotions, services, type NavigationId, type Promotion, type Service, filterHomeItems, getHomeLayout } from '../shell/index';
@@ -15,8 +16,9 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<HomePanelState | null>(null);
-  const [unread, setUnread] = useState(3);
-  const [saved, setSaved] = useState<Set<string>>(() => new Set());
+  const { state, action } = useAuth();
+  const displayName = state.status === 'signed_in' ? state.profile.displayName : undefined;
+  const canLogout = ['signed_in', 'refresh_due', 'refreshing', 'logout_required', 'login_pending'].includes(state.status);
   const active = panel?.kind === 'navigation' ? panel.page : 'home';
   const filteredServices = filterHomeItems(services, query);
   const filteredPromotions = filterHomeItems(promotions, query);
@@ -37,10 +39,10 @@ export default function HomeScreen() {
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
     <View style={styles.shell}>
-      {desktop && <Sidebar width={sidebarWidth} active={active} onNavigate={navigate} />}
+      {desktop && <Sidebar width={sidebarWidth} active={active} onNavigate={navigate} accountAction={canLogout ? () => void action('logout') : state.status === 'signed_out' ? () => router.push('/profile') : undefined} accountActionLabel={canLogout ? 'Đăng xuất' : 'Đăng nhập'} disabled={state.busy !== null} />}
       <View style={styles.main}>
         <AmbientBackground />
-        <HomeHeader desktop={desktop} query={query} onSearch={setQuery} unread={unread} onNotifications={() => navigate('notifications')} onAccount={() => navigate('account')} onScan={scan} />
+        <HomeHeader displayName={displayName} desktop={desktop} query={query} onSearch={setQuery} unread={0} onNotifications={() => navigate('notifications')} onAccount={() => navigate('account')} onScan={scan} />
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, !desktop && styles.mobileContent, { paddingBottom: desktop ? 40 : 110 + insets.bottom }]}>
           {!desktop && <View style={styles.mobileSearch}><SearchBar query={query} onChange={setQuery} onScan={scan} compact /></View>}
           {!query.trim() && <HeroBanner compact={compact} onExplore={() => navigate('services')} />}
@@ -51,7 +53,7 @@ export default function HomeScreen() {
         {!desktop && <BottomNavigation active={active} onNavigate={navigate} onScan={scan} bottom={insets.bottom} />}
       </View>
     </View>
-    <HomePanel panel={panel} onClose={() => setPanel(null)} onService={selectService} onPromotion={selectPromotion} onNavigate={navigate} unread={unread} onRead={() => setUnread(0)} saved={saved} onSave={id => setSaved(previous => new Set([...previous, id]))} />
+    <HomePanel panel={panel} onClose={() => setPanel(null)} onService={selectService} onPromotion={selectPromotion} onNavigate={navigate} />
   </SafeAreaView>;
 }
 
