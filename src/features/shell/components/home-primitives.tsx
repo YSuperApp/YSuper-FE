@@ -9,9 +9,10 @@ export function Brand({ small = false, white = false, style }: { small?: boolean
   return <Image source={require('../../../../assets/brand/ysuper-logo.png')} accessibilityLabel="YSuper" resizeMode="contain" style={[s.brand, small && s.brandSmall, white && { tintColor: '#FFFFFF' }, style]} />;
 }
 
-export function Avatar({ size = 46 }: { size?: number }) {
-  return <View style={[s.avatarRing, { width: size, height: size, borderRadius: size / 2 }]}>
-    <Image source={require('../../../../assets/home/avatar.png')} resizeMode="cover" accessibilityLabel="Ảnh đại diện Minh Quân" style={{ width: size - 6, height: size - 6, borderRadius: size / 2 }} />
+export function Avatar({ size = 46, displayName }: { size?: number; displayName?: string }) {
+  const initials = displayName?.trim().split(/\s+/).slice(-2).map(part => Array.from(part)[0]?.toLocaleUpperCase('vi') ?? '').join('');
+  return <View accessible={false} style={[s.avatarRing, { width: size, height: size, borderRadius: size / 2 }]}>
+    {initials ? <Text style={{ fontFamily: fonts.bold, color: colors.primary, fontSize: size * 0.32 }}>{initials}</Text> : <AppIcon name="user" color={colors.primary} size={size * 0.52} />}
   </View>;
 }
 
@@ -31,10 +32,10 @@ export function SearchBar({ query, onChange, onScan, compact = false }: { query:
   </View>;
 }
 
-export function Greeting({ compact, inline = false, dense = false }: { compact: boolean; inline?: boolean; dense?: boolean }) {
+export function Greeting({ compact, inline = false, dense = false, displayName }: { compact: boolean; inline?: boolean; dense?: boolean; displayName?: string }) {
   return <View style={[s.greeting, compact && s.greetingCompact, inline && s.greetingInline, dense && s.greetingDense]}>
-    <Avatar size={dense ? 36 : compact ? 52 : inline ? 60 : 76} />
-    <View style={[s.greetingText, dense && s.denseText]}><Text numberOfLines={1} style={[s.hello, compact && s.helloCompact, inline && s.helloInline, dense && s.helloDense]}>Chào buổi sáng,</Text><Text numberOfLines={1} style={[s.name, compact && s.nameCompact, inline && s.nameInline, dense && s.nameDense]}>Minh Quân <Text style={[s.wave, inline && s.waveInline, dense && s.waveDense]}>👋</Text></Text></View>
+    <Avatar size={dense ? 36 : compact ? 52 : inline ? 60 : 76} displayName={displayName} />
+    <View style={[s.greetingText, dense && s.denseText]}><Text numberOfLines={1} style={[s.hello, compact && s.helloCompact, inline && s.helloInline, dense && s.helloDense]}>{displayName ? 'Xin chào,' : 'Chào bạn,'}</Text><Text numberOfLines={1} style={[s.name, compact && s.nameCompact, inline && s.nameInline, dense && s.nameDense]}>{displayName ?? 'Tài khoản'} <Text style={[s.wave, inline && s.waveInline, dense && s.waveDense]}>👋</Text></Text></View>
   </View>;
 }
 

@@ -4,11 +4,10 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vi
 import { navigation, promotions, services, type NavigationId, type Promotion, type Service } from '../model/catalog';
 import { colors, fonts } from '../../../shared/theme/tokens';
 import { AppIcon, type IconName } from '../../../shared/ui/app-icon';
-import { Avatar } from './home-primitives';
 import { ServiceGrid } from './service-grid';
 
 export type HomePanelState = { kind: 'service'; service: Service } | { kind: 'promotion'; promotion: Promotion } | { kind: 'navigation'; page: NavigationId } | { kind: 'scan' };
-type Props = { panel: HomePanelState | null; onClose: () => void; onService: (service: Service) => void; onPromotion: (promotion: Promotion) => void; onNavigate: (page: NavigationId) => void; unread: number; onRead: () => void; saved: Set<string>; onSave: (id: string) => void };
+type Props = { panel: HomePanelState | null; onClose: () => void; onService: (service: Service) => void; onPromotion: (promotion: Promotion) => void; onNavigate: (page: NavigationId) => void };
 
 const pageCopy: Partial<Record<NavigationId, { icon: IconName; title: string; description: string }>> = {
   wallet: { icon: 'wallet', title: 'Ví YSuper của bạn', description: 'Số dư và các tiện ích thanh toán của bạn sẽ xuất hiện tại đây khi ví được kết nối.' },
@@ -16,7 +15,7 @@ const pageCopy: Partial<Record<NavigationId, { icon: IconName; title: string; de
   settings: { icon: 'settings', title: 'Trải nghiệm theo cách của bạn', description: 'Ngôn ngữ hiện tại: Tiếng Việt. Các tùy chọn tài khoản và thông báo sẽ được quản lý tại đây.' },
 };
 
-export function HomePanel({ panel, onClose, onService, onPromotion, onNavigate, unread, onRead, saved, onSave }: Props) {
+export function HomePanel({ panel, onClose, onService, onPromotion, onNavigate }: Props) {
   const { width } = useWindowDimensions(); const compact = width < 768;
   if (!panel) return null;
   const title = panel.kind === 'service' ? panel.service.title : panel.kind === 'promotion' ? 'Chi tiết ưu đãi' : panel.kind === 'scan' ? 'Quét mã QR' : panel.page === 'account' ? 'Tài khoản' : navigation.find(item => item.id === panel.page)?.title ?? 'YSuper';
@@ -38,16 +37,12 @@ export function HomePanel({ panel, onClose, onService, onPromotion, onNavigate, 
           {panel.kind === 'promotion' && <>
             <LinearGradient colors={panel.promotion.gradient} style={s.offerPreview}><AppIcon name={panel.promotion.icon} color="#FFFFFF" size={37} /><Text style={s.offerTitle}>{panel.promotion.title}</Text></LinearGradient>
             <Text style={s.contentTitle}>Thêm niềm vui, thêm ưu đãi</Text><Text style={s.description}>{panel.promotion.description}</Text>
-            <PrimaryButton title={saved.has(panel.promotion.id) ? 'Đã lưu ưu đãi ✓' : 'Lưu ưu đãi'} onPress={() => onSave(panel.promotion.id)} />
+            <Text style={s.footnote}>Ưu đãi giới thiệu; chưa thể lưu hoặc đổi mã cho đến khi dịch vụ được kết nối.</Text>
           </>}
           {page === 'services' && <><Text style={s.description}>Bạn cần gì hôm nay? Khám phá các tiện ích trong hệ sinh thái YSuper.</Text><ServiceGrid items={services.filter(item => item.id !== 'more')} compact onSelect={onService} /></>}
-          {page === 'offers' && <><Text style={s.description}>Những ưu đãi giúp mỗi ngày thêm trọn vẹn.</Text>{promotions.map(promotion => <Pressable key={promotion.id} accessibilityRole="button" onPress={() => onPromotion(promotion)} style={({ pressed }) => [s.listRow, pressed && { opacity: .7 }]}><LinearGradient colors={promotion.gradient} style={s.rowIcon}><AppIcon name={promotion.icon} color="#FFFFFF" size={24} /></LinearGradient><View style={s.rowText}><Text style={s.rowTitle}>{promotion.title}</Text><Text style={s.rowSubtitle}>{saved.has(promotion.id) ? 'Đã lưu' : 'Khám phá ngay'}</Text></View><AppIcon name="arrow" color={colors.primary} size={19} /></Pressable>)}</>}
-          {page === 'notifications' && <><View style={s.noticeHeading}><Text style={s.description}>{unread ? `${unread} thông báo dành cho bạn` : 'Bạn đã đọc tất cả thông báo'}</Text><Pressable accessibilityRole="button" disabled={!unread} onPress={onRead} style={s.readButton}><Text style={[s.readText, !unread && { color: colors.secondary }]}>Đánh dấu đã đọc</Text></Pressable></View>{[
-            ['Chào mừng đến với YSuper', 'Một ứng dụng, vạn tiện ích. Cùng khám phá ngay nhé!', 'star'],
-            ['Ưu đãi mới đang chờ bạn', 'Khám phá các ưu đãi nổi bật hôm nay.', 'gift'],
-            ['Kết nối cuộc sống', 'Mọi dịch vụ bạn cần, trong một không gian.', 'grid'],
-          ].map(([heading, description, icon]) => <View key={heading} style={s.listRow}><View style={s.softIcon}><AppIcon name={icon as IconName} color={colors.primary} size={24} /></View><View style={s.rowText}><Text style={s.rowTitle}>{heading}</Text><Text style={s.rowSubtitle}>{description}</Text></View>{unread > 0 && <View style={s.unreadDot} />}</View>)}</>}
-          {page === 'account' && <><View style={s.account}><Avatar size={84} /><Text style={s.contentTitle}>Minh Quân</Text><Text style={s.accountCaption}>Chào mừng bạn đến với YSuper</Text></View><Text style={s.description}>Thông tin cá nhân và phiên đăng nhập sẽ được quản lý tại đây khi tài khoản của bạn được kết nối.</Text><PrimaryButton title="Về trang chủ" onPress={onClose} /></>}
+          {page === 'offers' && <><Text style={s.description}>Những ưu đãi giúp mỗi ngày thêm trọn vẹn.</Text>{promotions.map(promotion => <Pressable key={promotion.id} accessibilityRole="button" onPress={() => onPromotion(promotion)} style={({ pressed }) => [s.listRow, pressed && { opacity: .7 }]}><LinearGradient colors={promotion.gradient} style={s.rowIcon}><AppIcon name={promotion.icon} color="#FFFFFF" size={24} /></LinearGradient><View style={s.rowText}><Text style={s.rowTitle}>{promotion.title}</Text><Text style={s.rowSubtitle}>Giới thiệu</Text></View><AppIcon name="arrow" color={colors.primary} size={19} /></Pressable>)}</>}
+          {page === 'notifications' && <><View style={s.emptyIcon}><AppIcon name="bell" size={42} color={colors.primary} /></View><Text style={s.contentTitle}>Thông báo</Text><Text style={s.description}>Dịch vụ thông báo chưa được kết nối.</Text></>}
+          {page === 'account' && <><Text style={s.contentTitle}>Tài khoản YSuper</Text><PrimaryButton title="Mở hồ sơ" onPress={() => onNavigate('account')} /></>}
           {empty && <><View style={s.emptyIcon}><AppIcon name={empty.icon} size={42} color={colors.primary} /></View><Text style={s.contentTitle}>{empty.title}</Text><Text style={s.description}>{empty.description}</Text><PrimaryButton title="Tiếp tục khám phá" onPress={onClose} /></>}
           {panel.kind === 'scan' && <><View style={s.scanFrame}><AppIcon name="scan" size={100} color={colors.violet} strokeWidth={1.2} /></View><Text style={s.contentTitle}>Chạm để kết nối tiện ích</Text><Text style={s.description}>Tính năng quét mã QR sẽ sẵn sàng khi dịch vụ thanh toán được kết nối. Cùng khám phá các tiện ích khác của YSuper trong lúc chờ nhé!</Text><PrimaryButton title="Khám phá dịch vụ" onPress={() => onNavigate('services')} /></>}
         </ScrollView>

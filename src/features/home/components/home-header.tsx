@@ -2,17 +2,17 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Brand, Greeting, NotificationButton, SearchBar } from '../../shell/index';
 
-type Props = { desktop: boolean; query: string; onSearch: (value: string) => void; unread: number; onNotifications: () => void; onAccount: () => void; onScan: () => void };
+type Props = { displayName?: string; desktop: boolean; query: string; onSearch: (value: string) => void; unread: number; onNotifications: () => void; onAccount: () => void; onScan: () => void };
 
-export function HomeHeader({ desktop, query, onSearch, unread, onNotifications, onAccount, onScan }: Props) {
+export function HomeHeader({ displayName, desktop, query, onSearch, unread, onNotifications, onAccount, onScan }: Props) {
   if (!desktop) return <View style={s.mobileHeader}>
     <Brand style={s.mobileBrand} />
-    <Pressable accessibilityRole="button" accessibilityLabel="Mở tài khoản Minh Quân" onPress={onAccount} style={({ pressed }) => [s.mobileProfile, pressed && s.pressed]}><Greeting compact dense /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={displayName ? "Mở tài khoản " + displayName : "Mở tài khoản"} onPress={onAccount} style={({ pressed }) => [s.mobileProfile, pressed && s.pressed]}><Greeting compact dense displayName={displayName} /></Pressable>
     <NotificationButton unread={unread} onPress={onNotifications} floating />
   </View>;
   return <View style={s.header}>
     <View style={s.search}><SearchBar query={query} onChange={onSearch} onScan={onScan} /></View>
-    <View style={s.account}><NotificationButton unread={unread} onPress={onNotifications} /><Pressable accessibilityRole="button" accessibilityLabel="Mở tài khoản Minh Quân" onPress={onAccount} style={({ pressed }) => [s.profile, pressed && s.pressed]}><Greeting compact={false} inline /></Pressable></View>
+    <View style={s.account}><NotificationButton unread={unread} onPress={onNotifications} /><Pressable accessibilityRole="button" accessibilityLabel={displayName ? "Mở tài khoản " + displayName : "Mở tài khoản"} onPress={onAccount} style={({ pressed }) => [s.profile, pressed && s.pressed]}><Greeting compact={false} inline displayName={displayName} /></Pressable></View>
   </View>;
 }
 
