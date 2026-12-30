@@ -192,6 +192,33 @@ function sameOriginPost(request) {
   return request.headers.get('origin') === FE_ORIGIN && request.headers.get('x-ysuper-bff') === '1' &&
     (!request.headers.has('sec-fetch-site') || request.headers.get('sec-fetch-site') === 'same-origin');
 }
+// Fetch adapters may represent a body-less POST as an empty stream instead of null.
+// Read only bounded empty chunks; never accept a payload or a nonzero length.
+async function emptyPostBody(request) {
+  const length=request.headers.get('content-length');
+  if(length!==null&&length!=='0')return false;
+  if(request.body===null)return true;
+  let reader,timer,done=false;
+  try {
+    reader=request.body.getReader();
+    const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1000);});
+    for(let i=0;i<4;i++) {
+      const item=await Promise.race([reader.read(),timeout]);
+      if(item===null)return false;
+      if(item.done){done=true;return true;}
+      if(!(item.value instanceof Uint8Array)||item.value.byteLength!==0)return false;
+    }
+    return false;
+  }catch{return false;}finally{
+    clearTimeout(timer);
+    if(reader){if(!done)void reader.cancel().catch(()=>{});reader.releaseLock();}
+  }
+}
+function rejectPost(reason) {
+  // Fixed reason labels only; never log a request, cookie, token or identity.
+  console.warn('YSuper DEV BFF rejected POST: '+reason);
+  return json(400,{status:'rejected'});
+}
 // Dependency injection only for isolated tests. Real handlers remain disabled without complete reviewed config.
 export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=seconds, vault:fixtureVault, vaultFetcher=globalThis.fetch}={}) {
   let sharedVault;
@@ -260,13 +287,14 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
         return json(200,{status:'signed_in',profile:user});
       }catch{return json(503,{status:'unavailable'});}
     }
-    if(request.method!=='POST'||!sameOriginPost(request)||request.body!==null||
-      !['?action=start','?action=logout','?action=refresh'].includes(url.search))return json(400,{status:'rejected'});
+    if(request.method!=='POST'||!['?action=start','?action=logout','?action=refresh'].includes(url.search))return rejectPost('method-or-action');
+    if(!sameOriginPost(request))return rejectPost('same-origin');
+    if(!await emptyPostBody(request))return rejectPost('nonempty-or-unreadable-body');
     if(url.search==='?action=start') {
       try {
         // Invalid/duplicate browser cookie fails closed; an absent one bootstraps a fresh opaque handle.
-        if(browser===null && (request.headers.get('cookie')||'').split(';').some(v=>v.trim().startsWith(BROWSER+'=')))return json(400,{status:'rejected'});
-        if(browser!==null&&!validBrowser)return json(400,{status:'rejected'});
+        if(browser===null && (request.headers.get('cookie')||'').split(';').some(v=>v.trim().startsWith(BROWSER+'=')))return rejectPost('browser-cookie');
+        if(browser!==null&&!validBrowser)return rejectPost('browser-cookie');
         await metadata(fetcher);
         const bid=validBrowser??random(),tx={state:random(),nonce:random(),verifier:random(),exp:clock()+TX_SECONDS};
         if(!await vault.begin(bid,tx.state))return json(409,{status:'logout_required'});
