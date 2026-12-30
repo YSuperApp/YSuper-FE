@@ -138,6 +138,25 @@ test('real PG callback claim single use, opaque handle; exact browser binding/CS
   assert.deepEqual(await (await f.bffs[0].auth(post('logout',t.cookies))).json(),{status:'signed_out'});
   assert.deepEqual(await (await f.bffs[1].auth(get('/api/auth',t.cookies))).json(),{status:'signed_out'});
 });
+test('body-less POST accepts empty adapter streams, but never accepts payloads or bypasses same-origin checks',async()=>{
+  const f=fixture();
+  const stream=(action,chunks=[],extra={},search='?action='+action)=>new Request(FE_ORIGIN+'/api/auth'+search,{
+    method:'POST',headers:{origin:FE_ORIGIN,'x-ysuper-bff':'1','sec-fetch-site':'same-origin',...extra},
+    body:new ReadableStream({start(c){for(const chunk of chunks)c.enqueue(chunk);c.close();}}),duplex:'half'
+  });
+  for(const request of [
+    stream('start',[new Uint8Array([32])]),stream('start',[new Uint8Array([1])],{'content-length':'0'}),
+    stream('start',[],{'content-length':'1'}),stream('start',[],{origin:'https://wrong.invalid'}),
+    stream('start',[],{'x-ysuper-bff':'0'}),stream('start',[],{'sec-fetch-site':'cross-site'}),
+    stream('start',[],{},'?action=start&extra=1')
+  ])assert.equal((await f.bffs[0].auth(request)).status,400);
+  assert.equal(f.activity.length,0);
+  const started=await f.bffs[0].auth(stream('start',[new Uint8Array(0)],{'content-length':'0'}));
+  assert.equal(started.status,200);
+  assert.equal(new URL((await started.json()).authorize).origin,new URL(ISSUER).origin);
+  assert.ok(take(started,BROWSER));assert.ok(take(started,TX));
+  assert.equal((await f.bffs[0].auth(stream('logout',[],{cookie:take(started,BROWSER)}))).status,200);
+});
 test('parallel starts, duplicate callbacks, late callback after logout/account switch cannot publish old account', {timeout:15000},async()=>{
   const entered=latch(),resume=latch();let first=true;const f=fixture({beforeCode:async()=>{if(first){first=false;entered.release();await resume.promise;}}});
   const t=await f.start(),pending=f.callback(t);await entered.promise;
