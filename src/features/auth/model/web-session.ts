@@ -3,10 +3,11 @@ export const ISSUER_ORIGIN = 'https://ysuper-be-dev.onrender.com';
 export const ACCOUNT_URL = ISSUER_ORIGIN + '/identity/account';
 export type Profile = Readonly<{ displayName: string; version: string }>;
 export type AuthAction = 'start' | 'logout' | 'refresh';
+export type ProfileWriteResult = 'updated' | 'conflict' | 'forbidden' | 'session_required' | 'invalid';
 type SessionStatus = 'disabled' | 'signed_out' | 'refresh_due' | 'refreshing' | 'logout_required' | 'login_pending';
 export type Session = { status: SessionStatus } | { status: 'signed_in'; profile: Profile };
 export type AuthStatus = Session | { status: 'loading' | 'authenticating' | 'unavailable' | 'local_logout_only' | 'unsupported' };
-export type AuthSnapshot = AuthStatus & { busy: AuthAction | null; notice: string };
+export type AuthSnapshot = AuthStatus & { busy: AuthAction | 'profile' | null; notice: string };
 type ActionResult = { status: 'authorize'; url: string } | { status: 'signed_out' | 'local_logout_only' | 'refreshed' | 'active' | 'refreshing' | 'refresh_due' | 'logout_required' | 'login_pending' };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const config = { credentials: 'same-origin', cache: 'no-store', redirect: 'error' } as const;
@@ -33,7 +34,7 @@ export function validateAuthorize(value: unknown): string {
   return url.href;
 }
 export function createWebSessionClient(fetcher: typeof fetch = fetch) {
-  async function request(path: string, method: 'GET' | 'POST', signal: AbortSignal) {
+  async function request(path: string, method: 'GET' | 'POST', signal: AbortSignal, body?: string) {
     if (signal.aborted) return reject();
     const controller = new AbortController();
     let stop: () => void = () => {};
@@ -43,7 +44,7 @@ export function createWebSessionClient(fetcher: typeof fetch = fetch) {
     try {
       return await Promise.race([(async () => {
         const response = await fetcher(path, { ...config, method, signal: controller.signal,
-          headers: { Accept: 'application/json', ...(method === 'POST' ? { 'X-YSUPER-BFF': '1' } : {}) } });
+          headers: { Accept: 'application/json', ...(method === 'POST' ? { 'X-YSUPER-BFF': '1' } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body });
         if (response.status === 404 && method === 'GET') return { code: 404, value: { status: 'disabled' } };
         if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) return reject();
         const text = await response.text();
@@ -59,6 +60,16 @@ export function createWebSessionClient(fetcher: typeof fetch = fetch) {
       if (r.code === 401 || r.code === 403) return { status: 'logout_required' };
       if (r.code !== 200) return reject();
       return decodeSession(r.value);
+    },
+    async writeProfile(profile: Profile, signal: AbortSignal): Promise<ProfileWriteResult> {
+      const r = await request('/api/auth?action=profile', 'POST', signal, JSON.stringify({displayName:profile.displayName,version:profile.version}));
+      if (!object(r.value)) return reject();
+      if (r.code === 200 && r.value.status === 'updated') return 'updated';
+      if (r.code === 409 && r.value.status === 'conflict') return 'conflict';
+      if (r.code === 403 && r.value.status === 'forbidden') return 'forbidden';
+      if (r.code === 401 && r.value.status === 'session_required') return 'session_required';
+      if (r.code === 400 && r.value.status === 'invalid') return 'invalid';
+      return reject();
     },
     async action(kind: AuthAction, signal: AbortSignal): Promise<ActionResult> {
       const r = await request('/api/auth?action=' + kind, 'POST', signal);
