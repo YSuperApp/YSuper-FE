@@ -29,7 +29,7 @@ test('client layering: routes and features depend on shared; cross-feature impor
     assert(!dest.startsWith('app'+sep) || src.startsWith('app'+sep),src+' must not depend on route');
     if (src.startsWith('shared'+sep)) assert(dest.startsWith('shared'+sep),src+' shared depends upwards');
     if(feature(src) && feature(dest) && feature(src)!==feature(dest)) {
-      assert(['shell','auth'].includes(feature(dest)) && dest===['features',feature(dest),'index.ts'].join(sep),src+' private feature import '+dest);
+      assert((['shell','auth'].includes(feature(dest)) || (feature(src)==='home' && feature(dest)==='notifications')) && dest===['features',feature(dest),'index.ts'].join(sep),src+' private feature import '+dest);
       assert(!['shell','auth'].includes(feature(src)),src+' foundational feature depends upwards');
     }
   }

@@ -1,0 +1,5 @@
+# Phase 06 notification Web DEV candidate
+
+Notification Center uses existing YSuper identity BFF, no new client token storage, secrets, direct DB, third-party delivery. Strict same-origin POST, fixed paths and minimal validated responses, subject never supplied by client, current vault status checked before and after upstream; no-store. The badge reads only in active web session, inbox remounts on profile version or logout and aborts pending requests. Stable server cursor pagination, read/preference actions, disabled/loading/empty/error states; fixed "open YMo" same approved launch route, no arbitrary deeplink. Native stays off. 
+
+By default YSUPER_NOTIFICATIONS_ENABLED is false; extra OIDC scopes are requested/validated only if independently enabled after G5 PASS and reviewed BE permissions. Existing sessions may need sign-out/sign-in after scope expansion. No scope grant, key, flag, preview/public delivery or deployment is changed by this draft; exact DEV project only. Do not enable until matching BE migration/ACL/flags/scope and synthetic YMo event sender are verified. No external push.
