@@ -38,6 +38,8 @@ jobs:
       - name: Verify feature and server boundaries
         run: node --test tests/architecture.test.mjs
       - run: npm run test:api
+      - name: Verify strict notification BFF wire contract
+        run: node --test tests/notifications.test.mjs
       - name: Verify shared auth state and private BFF transport
         run: node --test tests/auth-state.test.mjs tests/native-auth-spike.test.mjs
       - name: Verify dependency compatibility (SVG stylesheet and Expo fingerprint)

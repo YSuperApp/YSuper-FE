@@ -26,6 +26,7 @@ export default function ProfileScreen() {
   function navigate(page: NavigationId) {
     setPanel(null);
     if (page === 'home') router.replace('/');
+    else if (page === 'notifications') router.push('/notifications');
     else if (page !== 'account') setPanel({ kind: 'navigation', page });
   }
   function selectService(service: Service) {

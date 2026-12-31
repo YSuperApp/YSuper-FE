@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions,
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../auth/index';
+import { useNotificationBadge } from '../notifications/index';
 import { HeroBanner } from './components/hero-banner';
 import { HomeHeader } from './components/home-header';
 import { HomePanel, type HomePanelState, AmbientBackground, SearchBar, BottomNavigation, Sidebar, ServiceGrid, promotions, services, type NavigationId, type Promotion, type Service, filterHomeItems, getHomeLayout } from '../shell/index';
@@ -18,6 +19,7 @@ export default function HomeScreen() {
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<HomePanelState | null>(null);
   const { state, action } = useAuth();
+  const unread=useNotificationBadge();
   const displayName = state.status === 'signed_in' ? state.profile.displayName : undefined;
   const canLogout = ['signed_in', 'refresh_due', 'refreshing', 'logout_required', 'login_pending'].includes(state.status);
   const active = panel?.kind === 'navigation' ? panel.page : 'home';
@@ -26,6 +28,7 @@ export default function HomeScreen() {
 
   function navigate(page: NavigationId) {
     if (page === 'account') { setPanel(null); router.push('/profile'); }
+    else if (page === 'notifications') { setPanel(null); router.push('/notifications'); }
     else if (page === 'home') { setPanel(null); setQuery(''); }
     else setPanel({ kind: 'navigation', page });
   }
@@ -55,7 +58,7 @@ export default function HomeScreen() {
       {desktop && <Sidebar width={sidebarWidth} active={active} onNavigate={navigate} accountAction={canLogout ? () => void action('logout') : state.status === 'signed_out' ? () => router.push('/profile') : undefined} accountActionLabel={canLogout ? 'Đăng xuất' : 'Đăng nhập'} disabled={state.busy !== null} />}
       <View style={styles.main}>
         <AmbientBackground />
-        <HomeHeader displayName={displayName} desktop={desktop} query={query} onSearch={setQuery} unread={0} onNotifications={() => navigate('notifications')} onAccount={() => navigate('account')} onScan={scan} />
+        <HomeHeader displayName={displayName} desktop={desktop} query={query} onSearch={setQuery} unread={unread} onNotifications={() => navigate('notifications')} onAccount={() => navigate('account')} onScan={scan} />
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, !desktop && styles.mobileContent, { paddingBottom: desktop ? 40 : 110 + insets.bottom }]}>
           {!desktop && <View style={styles.mobileSearch}><SearchBar query={query} onChange={setQuery} onScan={scan} compact /></View>}
           {!query.trim() && <HeroBanner compact={compact} onExplore={() => navigate('services')} />}

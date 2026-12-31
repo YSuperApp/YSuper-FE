@@ -15,6 +15,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Screen name="index" options={{ title: 'YSuper' }} />
         <Stack.Screen name="profile" options={{ title: 'Hồ sơ | YSuper' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Thông báo | YSuper' }} />
       </Stack>
     </AuthProvider>
   );

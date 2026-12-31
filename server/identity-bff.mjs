@@ -1,6 +1,7 @@
 // DEV-only, server-side. Never import this module in Expo client code.
 import { createRemoteVault, SESSION_MAX } from './web-session-vault.mjs';
 import { readMiniAppInput, callbackFor } from './miniapp-ymo.mjs';
+import { notificationAction, notificationInput, notificationPage } from './notifications.mjs';
 import { createCipheriv, createDecipheriv, createHash, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 
 export const FE_ORIGIN = 'https://ysuper-fe-dev.vercel.app';
@@ -153,11 +154,11 @@ async function profile(fetcher, access, subject, sid) {
   if (!exact(user.subject, subject) || !exact(user.session,sid) || typeof user.displayName !== 'string' || user.displayName.length > 256 || !isId(user.version)) fail();
   return { displayName:user.displayName, version:user.version }; // no session ID, subject, token, or arbitrary upstream fields.
 }
-function validateTokens(token) {
+function validateTokens(token, scope=SCOPE) {
   if(!tokenString(token.access_token)||!tokenString(token.refresh_token)||token.access_token===token.refresh_token||
     typeof token.token_type!=='string'||token.token_type.toLowerCase()!=='bearer'||!Number.isSafeInteger(token.expires_in)||
     token.expires_in<1||token.expires_in>ACCESS_MAX||(token.scope!==undefined&&
-    (typeof token.scope!=='string'||token.scope.split(' ').sort().join(' ')!==SCOPE.split(' ').sort().join(' '))))fail();
+    (typeof token.scope!=='string'||token.scope.split(' ').sort().join(' ')!==scope.split(' ').sort().join(' '))))fail();
 }
 async function providerSession(fetcher,access,subject,now) {
   const data=await boundedJson(await upstream(fetcher,ISSUER+'api/v1/me/web-session',{
@@ -183,10 +184,10 @@ function totalDeadline(fetcher) {
   const deadline=AbortSignal.timeout(35000);
   return (url,opts)=>fetcher(url,{...opts,signal:AbortSignal.any([deadline,opts.signal])});
 }
-function authUrl(tx) {
+function authUrl(tx,scope=SCOPE) {
   const url = new URL(ISSUER + 'connect/authorize');
   url.search = new URLSearchParams({ client_id:CLIENT, redirect_uri:CALLBACK, response_type:'code', response_mode:'query',
-    scope:SCOPE, state:tx.state, nonce:tx.nonce, code_challenge:encode(hash(tx.verifier)), code_challenge_method:'S256' }).toString();
+    scope, state:tx.state, nonce:tx.nonce, code_challenge:encode(hash(tx.verifier)), code_challenge_method:'S256' }).toString();
   return url.href;
 }
 function sameOriginPost(request) {
@@ -251,6 +252,8 @@ function rejectPost(reason) {
 // Dependency injection only for isolated tests. Real handlers remain disabled without complete reviewed config.
 export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=seconds, vault:fixtureVault, vaultFetcher=globalThis.fetch}={}) {
   let sharedVault;
+  const notificationEnabled=env.YSUPER_NOTIFICATIONS_ENABLED==='true';
+  const scope=notificationEnabled?SCOPE+' notifications.read notifications.write':SCOPE;
   async function handle(request, callback) {
     if(env.YSUPER_BFF_ENABLED!=='true')return json(404,{status:'disabled'});
     const url=new URL(request.url);
@@ -287,7 +290,7 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
           method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
           body:new URLSearchParams({grant_type:'authorization_code',client_id:CLIENT,redirect_uri:CALLBACK,code,code_verifier:tx.verifier})
         }));
-        validateTokens(token);
+        validateTokens(token,scope);
         const claims=await identityToken(wire,jwksUri,token.id_token,tx,token.access_token,clock());
         trustedAccess=token.access_token;
         const bound=await providerSession(wire,token.access_token,claims.sub,clock());proof=bound.proof;
@@ -316,8 +319,33 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
         return json(200,{status:'signed_in',profile:user});
       }catch{return json(503,{status:'unavailable'});}
     }
-    if(request.method!=='POST'||!['?action=start','?action=logout','?action=refresh','?action=profile','?action=miniapp-ymo','?action=miniapp-launch'].includes(url.search))return rejectPost('method-or-action');
+    const noticeAction=notificationAction(url.search);
+    if(request.method!=='POST'||(!noticeAction&&!['?action=start','?action=logout','?action=refresh','?action=profile','?action=miniapp-ymo','?action=miniapp-launch'].includes(url.search)))return rejectPost('method-or-action');
     if(!sameOriginPost(request))return rejectPost('same-origin');
+    if(noticeAction){
+      if(!notificationEnabled)return json(404,{status:'disabled'});
+      const input=await notificationInput(request,noticeAction);if(!input)return rejectPost('invalid-notification');
+      try{
+        const state=await vault.browserStatus(validBrowser,handle);
+        if(state.status!=='active')return json(401,{status:'session_required'});
+        const material=state.material,wire=totalDeadline(fetcher);
+        const user=await profile(wire,material.access,material.sub,material.sid);
+        if(!user||(await vault.browserStatus(validBrowser,handle)).status!=='active')return json(401,{status:'session_required'});
+        const result=await upstream(wire,ISSUER+'api/v1/me/notifications/'+noticeAction,{
+          method:'POST',headers:{Authorization:'Bearer '+material.access,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(input)
+        });
+        if(result.status===401||result.status===403)return json(result.status,{status:'session_required'});
+        if(result.status===404)return json(404,{status:'unavailable'});
+        if(noticeAction==='list'){
+          const data=notificationPage(await boundedJson(result));if(!data)fail();
+          if((await vault.browserStatus(validBrowser,handle)).status!=='active')return json(401,{status:'session_required'});
+          return json(200,data);
+        }
+        if(result.status!==204)fail();
+        if((await vault.browserStatus(validBrowser,handle)).status!=='active')return json(401,{status:'session_required'});
+        return json(200,{status:'updated'});
+      }catch{return json(503,{status:'unavailable'});}
+    }
     if(url.search==='?action=miniapp-launch'){
       if(env.YSUPER_MINIAPP_YMO_ENABLED!=='true')return json(404,{status:'disabled'});
       if(!await emptyPostBody(request))return rejectPost('nonempty-miniapp-launch');
@@ -396,7 +424,7 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
         const bid=validBrowser??random(),tx={state:random(),nonce:random(),verifier:random(),exp:clock()+TX_SECONDS};
         if(!await vault.begin(bid,tx.state))return json(409,{status:'logout_required'});
         // Do not clear an existing session in a late concurrent start response.
-        return json(200,{authorize:authUrl(tx)},[cookie(BROWSER,bid,SESSION_MAX),cookie(TX,seal(key,TX,tx),TX_SECONDS)]);
+        return json(200,{authorize:authUrl(tx,scope)},[cookie(BROWSER,bid,SESSION_MAX),cookie(TX,seal(key,TX,tx),TX_SECONDS)]);
       }catch{return json(503,{status:'unavailable'});}
     }
     if(url.search==='?action=logout') {
@@ -414,7 +442,7 @@ export function makeBff({env=process.env, fetcher=globalThis.fetch, clock=second
           method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
           body:new URLSearchParams({grant_type:'refresh_token',client_id:CLIENT,refresh_token:old.refresh})
         }));
-        validateTokens(token);
+        validateTokens(token,scope);
         let idExpiry=old.deadline;
         if(token.id_token!==undefined) {
           const claims=await identityToken(wire,jwksUri,token.id_token,{nonce:old.nonce},token.access_token,clock(),true);
