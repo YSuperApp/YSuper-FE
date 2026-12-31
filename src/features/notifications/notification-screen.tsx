@@ -31,7 +31,13 @@ function Inbox(){
    }
   }finally{if(!ctl.signal.aborted)setBusy(false);}
  },[]);
- useEffect(()=>{void load();return ()=>active.current?.abort();},[load]);
+ useEffect(()=>{
+  const ctl=new AbortController();active.current=ctl;
+  void client.list(null,ctl.signal).then(result=>{if(!ctl.signal.aborted)setPage(result);})
+    .catch(e=>{if(!ctl.signal.aborted)setError(e instanceof NotificationError?e.kind:'unavailable');})
+    .finally(()=>{if(!ctl.signal.aborted)setBusy(false);});
+  return ()=>active.current?.abort();
+ },[]);
  if(busy&&!page)return <View style={s.state}><ActivityIndicator color={colors.primary}/><Text style={s.secondary}>Đang tải thông báo…</Text></View>;
  if(error)return <View style={s.card}><Text style={s.title}>{error==='disabled'?'Thông báo chưa được kích hoạt':error==='session_required'?'Phiên đăng nhập không còn quyền truy cập':'Chưa tải được thông báo'}</Text>
   <Text style={s.secondary}>{error==='session_required'?'Vui lòng đăng nhập lại để tiếp tục.':'Vui lòng thử lại sau.'}</Text>
